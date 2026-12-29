@@ -1,0 +1,265 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  background: #1b1b1d;
+  color: #e6e6e6;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+.trial {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template: 1fr auto / 150px 1fr;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.palette {
+  padding: 12px;
+  border-right: 1px solid #333;
+  overflow: auto;
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 14px;
+  }
+
+  p {
+    color: #a8a8a8;
+    font-size: 12px;
+  }
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  cursor: grab;
+  border-radius: 8px;
+  /* A finger drags the piece, not the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+
+  &:hover {
+    background: #2a2a2d;
+  }
+
+  img {
+    width: 32px;
+    height: 32px;
+    pointer-events: none;
+  }
+}
+
+.ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  /* Badges scrolled out of the canvas are cut off at its edge. */
+  overflow: hidden;
+}
+
+.editor {
+  position: absolute;
+  inset: 0;
+}
+
+/* Presses go through the layer to the canvas, except on a badge or its window. */
+.badges {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.badge {
+  --level: #f2b84b;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &[data-level="mistake"] {
+    --level: #ff9457;
+  }
+
+  &[data-level="critical"] {
+    --level: #ff7b7b;
+  }
+
+  &[data-open="true"] {
+    z-index: 1;
+  }
+}
+
+.mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 5px;
+  border: 1px solid var(--level);
+  border-radius: 10px;
+  background: #1b1b1d;
+  color: var(--level);
+  font: 600 11px/1.2 inherit;
+  font-family: inherit;
+  text-transform: capitalize;
+  pointer-events: auto;
+  cursor: pointer;
+
+  svg {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+  }
+}
+
+.window {
+  position: absolute;
+  width: 300px;
+  padding: 12px;
+  border: 1px solid var(--level);
+  border-radius: 10px;
+  background: #1b1b1d;
+  box-shadow: 0 8px 24px #000a;
+  pointer-events: auto;
+
+  /* It touches the badge, so the pointer can go from one to the other without closing it. */
+  [data-rise="down"] > & {
+    top: 8px;
+  }
+
+  [data-rise="up"] > & {
+    bottom: 8px;
+  }
+
+  [data-side="right"] > & {
+    left: -20px;
+  }
+
+  [data-side="left"] > & {
+    right: -20px;
+  }
+
+  h2 {
+    margin: 0 20px 8px 0;
+    font-size: 14px;
+
+    span {
+      color: var(--level);
+      text-transform: uppercase;
+      font-size: 11px;
+      margin-right: 4px;
+    }
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 10px;
+    margin: 0;
+  }
+
+  dt {
+    color: #a8a8a8;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 10px 0 0;
+  }
+
+  p button {
+    font-size: 12px;
+    padding: 3px 7px;
+  }
+
+  .dismiss {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+
+.bar {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border-top: 1px solid #333;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trial > .bar button,
+.window button {
+  color: inherit;
+  background: #2f2f33;
+  border: 1px solid #4a4a50;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font: inherit;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
+
+.meter {
+  font-variant-numeric: tabular-nums;
+
+  &[data-good="true"] b {
+    color: #7ddc9a;
+  }
+
+  &[data-good="false"] b {
+    color: #ff7b7b;
+  }
+}
+
+.checklist {
+  columns: 2;
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+
+  li {
+    break-inside: avoid;
+  }
+}
