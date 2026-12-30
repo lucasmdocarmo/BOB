@@ -8,5 +8,8 @@ gen/schemas/
 # answers from the speed trial, kept on this computer only
 /trials/speed/results/
 
+# working notes and old copies of the code, kept on this computer only
+/.superpowers/
+
 # system files
 .DS_Store

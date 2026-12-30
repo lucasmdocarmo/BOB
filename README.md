@@ -4,6 +4,30 @@ BOB is a desktop app for learning system design while drawing it. Pick a questio
 Built with Rust, Tauri, React and a Excalidraw canvas basis. It runs on your own Claude plan, with no API keys.
 
 
+## What it looks like
+
+![Home in BOB, with a list of challenges and a list of boards](docs/images/home.png)
+
+*Home: pick a challenge, write your own question, or open a blank board.*
+
+![A finished file storage design on the canvas, with the list of pieces beside it](docs/images/system-design.png)
+
+*System Design: drag pieces onto the canvas and connect them. Each kind of piece has its own colour, and short comments give hints.*
+
+![The API Design stage marked "Not ready yet", with the reasons in the chat](docs/images/check-answer.png)
+
+*Submit Answer: BOB says what is right, what is still open, and what to fix first.*
+
+![An explanation in the chat, with the pieces it mentions lit up on the canvas](docs/images/explain.png)
+
+*Explain: BOB gives the reason for each suggestion, the other options and the cost, and lights up the pieces it talks about.*
+
+![Teach Me on step 2 of 5, following a file from the web app to the file store](docs/images/teach-me.png)
+
+*Teach Me: an animated walk through the solution, one step at a time, with the why and the theory.*
+
+The pictures show a sample question with sample answers.
+
 ## Installers
 
 
@@ -16,6 +40,7 @@ It needs macOS 13 or newer, Node 22.24 and Rust 1.96, the versions it was built 
 
 ```bash
 npm install        # once
+cargo fetch        # once, because the commands below build offline
 npm run app        # the window, in development
 npm run app:build  # the app itself: target/release/bundle/macos/BOB.app
 ```

@@ -63,3 +63,5 @@
 2026-12-30 round 2: part 1 task 3 last repairs (verdicts of 5 to 8 stay in the end panel, missing connections after Undo, words alone make no verdict old); check.sh all exit 0, 8 scenarios ok
 2026-12-30 BOB round 2: dark window, stage states, colours, comments, Teach Me, Explain, clear arrows; reviewed, checked, apps built in new-apps, waiting for Lucas's yes to replace
 2026-12-30 BOB round 2: both apps replaced with Lucas's yes, library form 7
+2026-12-30 README: five pictures of BOB with captions (docs/images)
+2026-12-30 .gitignore: .superpowers; README: cargo fetch before the first build

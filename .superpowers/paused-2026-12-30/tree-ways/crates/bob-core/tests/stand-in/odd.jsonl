@@ -1,9 +1,0 @@
-{"type":"system","subtype":"init","tools":[],"apiKeySource":"none"}
-{"type":"stream_event","event":{"type":"message_start"}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"It is not about the design."}}}
-{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"That is about cooking, and this board is about a system, so there is nothing to answer here. You could ask: where does this design break first?\n\n<changes>\n{\"do\":\"odd\"}\n</changes>"}}}
-{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}
-{"type":"stream_event","event":{"type":"message_stop"}}
-{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"That is about cooking, and this board is about a system, so there is nothing to answer here. You could ask: where does this design break first?\n\n<changes>\n{\"do\":\"odd\"}\n</changes>"}]}}
-{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","rateLimitType":"five_hour","overageStatus":"allowed","isUsingOverage":false}}
-{"type":"result","subtype":"success","is_error":false,"result":"That is about cooking, and this board is about a system, so there is nothing to answer here. You could ask: where does this design break first?\n\n<changes>\n{\"do\":\"odd\"}\n</changes>","stop_reason":"end_turn","usage":{"input_tokens":9,"output_tokens":90},"modelUsage":{"claude-haiku-5-5":{"inputTokens":300,"outputTokens":4},"claude-sonnet-5-6":{"inputTokens":9,"outputTokens":90}}}

@@ -1,5 +1,0 @@
-{"type":"system","subtype":"init","tools":[],"apiKeySource":"none"}
-{"type":"stream_event","event":{"type":"message_start"}}
-{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"refusal"}}}
-{"type":"stream_event","event":{"type":"message_stop"}}
-{"type":"result","subtype":"success","is_error":false,"result":"","stop_reason":"refusal","usage":{"input_tokens":9,"output_tokens":1},"modelUsage":{"claude-sonnet-5-6":{"inputTokens":9,"outputTokens":1}}}

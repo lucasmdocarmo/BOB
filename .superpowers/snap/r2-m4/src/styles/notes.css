@@ -1,3 +1,0 @@
-/* The word "more" at the end of a stage's note stands in the drawing. This lies over it, and says by its line that it can be pressed. */
-.layer > .note-more { position: absolute; top: 0; left: 0; padding: 0; border: 0; border-bottom: 2px solid var(--open); border-radius: 0; background: none; pointer-events: auto; }
-.layer > .note-more:hover { background: color-mix(in srgb, var(--open) 18%, transparent); }
