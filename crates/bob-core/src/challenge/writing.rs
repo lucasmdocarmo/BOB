@@ -81,21 +81,23 @@ const LIMITS: &str = r#"- `title`: at most 80 characters, without the word "Desi
 /// The words are those by which the questions that come with BOB were written.
 const TEXTS: &str = r#"What the texts have to be:
 
-- The brief reads as an interviewer says it, with the numbers that the design depends on, such as how many people, how often, how fast and for how long, and without a hint at the solution. For a subject of a few words it has three to six sentences, and for a whole brief as many as its facts and numbers need.
-- What opens a stage is one question to think about, not an instruction and not a list. For the first stage of a URL shortener: "What has to stay true for a link that someone printed on a poster?"
-- A point of what a good answer covers is one checkable thing with its reason, not a heading. Where several solutions are right it names them, and says what each costs. For the second stage of a URL shortener: "100 million new links a month are about 40 a second. One database can take that, so making links is not the hard part."
+- The brief has sentences of at most 20 words. It gives the numbers that the design depends on (how many people, how often, how fast, for how long) and all that a later stage needs, without a hint at the solution. For a subject of a few words it has six to twelve sentences, and for a whole brief as many as its facts and numbers need.
+- What opens a stage says what to do and in which form: make a list, write or draw. Its sentences are as short, and the last says how much is enough. It may name a problem, but never its solution. For the first stage of a URL shortener: "Make a list of what people can do. Write how well each must work, and what you leave out. Enough: 3 actions, 3 targets with a number, 2 things left out."
+- The second stage asks for rough sums and what each means for the design, the fifth for steps, the sixth for parts, the seventh for what fails, who may do what and what growth breaks, with repairs, the last for a short summary.
+- A point has at most 35 words: one checkable thing with its reason, not a heading. Where several solutions are right it names them, and says what each costs. For the second stage of a URL shortener: "100 million new links a month are about 40 a second. One database can take that, so making links is not the hard part."
 - A common mistake says what goes wrong because of it.
-- Each number in the guide follows from the brief, and the point shows the way, as in the example. Work it out again before you write it.
-- A point belongs to its stage: what must be true comes under Requirements, and how it is done comes later.
+- Each number in the guide follows from the brief, and the point shows the way, as in the example. Work it out again first.
+- A topic belongs to one stage only: what must be true comes under Requirements, and how it is done comes later.
 - A deep dive is a part that is hard in this system and not in most others.
-- A few good points are better than many thin ones.
-- Say nothing about a product or a protocol that you are not sure of.
-- Short sentences in plain words, for somebody who is still learning. Plain text only: no Markdown, no web addresses, no emojis."#;
+- The guide asks for nothing that the question leaves out.
+- Say nothing about a product or protocol that you are not sure of.
+- Short sentences in plain words, for a learner. Plain text only: no Markdown, no emojis."#;
 
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json, to_value};
 
+    use super::super::tests::{POINT_WORDS, SENTENCE_WORDS, says_what_is_enough, sentences, words};
     use super::super::{BRIEF_LIMIT, MOST_COVERS, MOST_DIVES, MOST_MISTAKES, OPENING_LIMIT, POINT_LIMIT, TITLE_LIMIT};
     use super::*;
     use crate::{Challenge, Ended};
@@ -179,21 +181,41 @@ mod tests {
             "ignore it",
             "keep every fact and number",
             "without a hint at the solution",
+            // Its name alone does not say it.
+            "the seventh for what fails, who may do what and what growth breaks, with repairs",
             // A pasted brief is the learner's, and nothing of it may go.
-            "For a subject of a few words it has three to six sentences, and for a whole brief as many as its facts and numbers need.",
+            "For a subject of a few words it has six to twelve sentences, and for a whole brief as many as its facts and numbers need.",
             "say a long one in fewer words and not with fewer facts",
-            "not an instruction and not a list",
+            "make a list, write or draw",
+            "never its solution",
+            "The guide asks for nothing that the question leaves out.",
             "with its reason, not a heading",
             "says what each costs",
             "follows from the brief",
             "no emojis",
+            &format!("sentences of at most {SENTENCE_WORDS} words"),
+            &format!("at most {POINT_WORDS} words"),
             NO_ADDRESS,
         ] {
             assert_eq!(rules.matches(said).count(), 1, "{said}: {rules}");
         }
         assert!(rules.is_ascii(), "{rules}");
         let words = rules.split_whitespace().count();
-        assert!(words <= 800, "{words} words");
+        assert!(words <= 810, "{words} words");
+    }
+
+    #[test]
+    fn the_examples_in_the_rules_keep_the_rules() {
+        let example = |before: &str| {
+            let (_, behind) = TEXTS.split_once(before).unwrap_or_else(|| panic!("{before}"));
+            behind.split('"').next().unwrap().to_owned()
+        };
+        let opening = example("For the first stage of a URL shortener: \"");
+        assert!(says_what_is_enough(&opening), "{opening}");
+        assert!(sentences(&opening).iter().all(|sentence| words(sentence) <= SENTENCE_WORDS), "{opening}");
+        assert!(opening.chars().count() <= OPENING_LIMIT);
+        let point = example("For the second stage of a URL shortener: \"");
+        assert!(words(&point) <= POINT_WORDS, "{point}");
     }
 
     #[test]

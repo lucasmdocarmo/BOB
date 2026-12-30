@@ -10,6 +10,8 @@ export const NOTE = { width: 380, font: 16, gap: 24 } as const;
 const LINES = 8;
 const LETTERS = 400;
 const CUT = "...";
+/** The last line of a note that leaves something out. A press on it opens the document at the stage: src/canvas/NoteMore.tsx. */
+export const MORE = "more";
 
 /** The words of a stage's note: the stage, and below it the beginning of the answer. "" where nothing is written: then there is no note. */
 export function noteText(stage: number, answer: string): string {
@@ -18,8 +20,48 @@ export function noteText(stage: number, answer: string): string {
   if (all.length === 0) return "";
   const lines = all.slice(0, LINES).join("\n");
   const isWhole = all.length <= LINES && first(lines, LETTERS) === lines;
-  const said = isWhole ? lines : `${first(lines, LETTERS - CUT.length).trimEnd()}${CUT}`;
+  const said = isWhole ? lines : `${beginning(all)}\n${MORE}`;
   return `Stage ${stage}: ${STAGES[stage - 1] ?? ""}\n${said}`;
+}
+
+const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
+/** With one of these at its end a piece of text is no whole sentence: the segmenter takes the point for its end. */
+const SHORT = /(?:^|[^\p{L}\p{N}])(?:e\.g|i\.e|approx|vs|(?:\p{L}\.)+\p{L})\.\s*$/iu;
+/** This one can end a sentence, unless what follows goes on with a small letter or a number. */
+const ETC = /(?:^|[^\p{L}\p{N}])etc\.\s*$/iu;
+const isEnd = (text: string, after: string): boolean =>
+  /[.!?\u2026\u3002\uff01\uff1f]["')\]\u201d\u2019]*\s*$/u.test(text) && !SHORT.test(text) && !(ETC.test(text) && /^[\p{Ll}\p{N}]/u.test(after));
+/** The whole sentences at the beginning of a line, in at most so many letters. "" for none, and where they say nothing, like the number of a point. */
+function wholeIn(line: string, most: number): string {
+  let [kept, read] = ["", ""];
+  for (const { segment } of sentences.segment(line)) {
+    read += segment;
+    if (first(read.trimEnd(), most) !== read.trimEnd()) break;
+    if (isEnd(read, line.slice(read.length))) kept = read;
+  }
+  return /\p{L}{2}/u.test(kept) ? kept.trimEnd() : "";
+}
+/** The beginning of a long answer: its whole points, and of one that is too long the whole sentences. A line is left for `MORE`. */
+function beginning(all: readonly string[]): string {
+  const kept: string[] = [];
+  let left = LETTERS;
+  for (const line of all.slice(0, LINES - 1)) {
+    const isWhole = first(line, left) === line;
+    const said = isWhole ? line : wholeIn(line, left);
+    if (said) kept.push(said);
+    if (!isWhole) break;
+    // With the end of the line.
+    left -= [...line].length + 1;
+    if (left <= 0) break;
+  }
+  // A title without what it is the title of.
+  while (kept.at(-1)?.endsWith(":")) kept.pop();
+  if (kept.length > 0) return kept.join("\n");
+  // One sentence that is longer than a note, with its title when it has one. It ends at a word, unless it is all one.
+  const lines = all.slice(0, LINES - 1).join("\n");
+  const cut = first(lines, LETTERS - CUT.length);
+  const isInWord = /\S/.test(lines.charAt(cut.length));
+  return `${((isInWord && /^.*\S(?=\s+\S*$)/su.exec(cut)?.[0]) || cut).trimEnd()}${CUT}`;
 }
 
 type Place = Omit<Box, "id">;

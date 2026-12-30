@@ -201,7 +201,7 @@ export const docking: Scenario = async ({ open, check }) => {
     await wait(300);
     check(`and back where it was on the wide one: ${at().left}`, at().left === free.left && at().top === free.top);
 
-    // The board's own Escape, which closes "Earlier versions", listens on the document: a drag's comes before it.
+    // Nothing that listens on the document hears it: a drag's comes before that.
     let heard = 0;
     const listen = (e: KeyboardEvent) => void (e.key === "Escape" && heard++);
     document.addEventListener("keydown", listen, true);

@@ -2,11 +2,22 @@
 // React, so that a word that comes draws the chat anew and not the canvas beside it.
 import { errorText } from "../api/tauri.ts";
 import type { ChatMessage, ChatReply, ChatText, Design, SendChat } from "../api/types.ts";
-import { isOpen, next, type Happening, type Settled, type Talk } from "./talk.ts";
+import { isOpen, newestOpen, next, type Happening, type Settled, type Talk } from "./talk.ts";
 import { leftOutWords } from "./words.ts";
 
 /** A question on its way out. Which board it is about is for whoever sends it. */
 export type Question = Omit<SendChat, "board_id">;
+/** What else there is to a question that a button asked. */
+export type Pressed = {
+  /** It has the words of a button, which do not come into the box when it fails. */
+  isPressed: boolean;
+  /** Gives the print of what goes out with it, by the design that does. */
+  print?: ((design: Design) => string | null) | undefined;
+  /** Called when Claude has written the steps that teach a stage. They are in the library then, and never in the chat. */
+  onTaught?: () => void;
+  /** It is the press on "Explain" under what was proposed last. The answer proposes nothing. */
+  explains?: boolean | undefined;
+};
 export type ChatPorts = {
   load: () => Promise<ChatMessage[]>;
   /** Asks, and hands over each piece of the answer as it comes. It ends when the answer is kept. */
@@ -31,7 +42,10 @@ export type ChatNow = Talk & {
   /** Stop was pressed, and the answer has not ended yet. */
   isStopping: boolean;
   isClearing: boolean;
-  /** The message whose proposal is marked on the board while the chat shows, on every canvas that the board gets. One at a time. */
+  /**
+   * The message whose proposal is marked on the board while the chat shows, on every canvas that the board gets. One at a time: the newest,
+   * for as long as it can be applied, or an older one that the learner has asked for.
+   */
   shown: string | null;
 };
 
@@ -40,8 +54,12 @@ export type Chat = ReturnType<typeof createChat>;
 export function createChat(ports: ChatPorts) {
   let now: ChatNow = { messages: [], draft: "", asking: null, notice: "", state: "reading", why: "", parts: {}, isStopping: false, isClearing: false, shown: null };
   const watching = new Set<() => void>();
+  /** The older one that the learner has asked for, until there is a newer one than there was then. */
+  let called: string | null = null;
+  const shownIn = (messages: readonly ChatMessage[]): string | null => (messages.find((message) => message.id === called && isOpen(message)) ?? newestOpen(messages))?.id ?? null;
   const show = (change: Partial<ChatNow>) => {
     now = { ...now, ...change };
+    now.shown = shownIn(now.messages);
     for (const changed of [...watching]) changed();
   };
   const tell = (happening: Happening, change: Partial<ChatNow> = {}) => show({ ...next(now, happening), ...change });
@@ -94,13 +112,11 @@ export function createChat(ports: ChatPorts) {
      * `read` gives the board as it is by then: a text that is being typed on it ends first. The question shows meanwhile. When it
      * fails nothing goes out. Gives the messages that were kept, and [] when nothing was.
      */
-    async ask(question: string, read: () => Promise<Design>, about: SendChat["about"] = null): Promise<ChatMessage[]> {
+    async ask(question: string, read: () => Promise<Design>, about: SendChat["about"] = null, { isPressed, print, onTaught, explains = false }: Pressed = { isPressed: about !== null && about.aim !== "ask" }): Promise<ChatMessage[]> {
       if (now.asking || now.state !== "ready" || now.isClearing || !question.trim()) return [];
       const id = ports.newId();
       isOut = false;
-      // All but an ordinary question has the words of a button.
-      const isPressed = about !== null && about.aim !== "ask";
-      tell({ is: "sent", id, question, isPressed }, { parts: {}, isStopping: false, shown: null });
+      tell({ is: "sent", id, question, isPressed }, { parts: {}, isStopping: false });
       try {
         const design = await read();
         if (now.isStopping) {
@@ -110,12 +126,13 @@ export function createChat(ports: ChatPorts) {
         const things = [design.pieces, design.groups, design.drawn, design.links].flat();
         show({ parts: Object.fromEntries(things.map((thing) => [thing.id, thing.element])) });
         isOut = true;
-        const { messages, left_out } = await ports.send({ request_id: id, text: question, design, about }, hear);
+        const of = about && print ? { ...about, print: print(design) } : about;
+        const { messages, left_out, taught } = await ports.send({ request_id: id, text: question, design, about: of, explains }, hear);
         const isEndedElsewhere = messages.at(-1)?.ended === "stopped" && !now.isStopping;
-        // What Claude proposes shows by itself, once.
-        const offer = messages.find((message) => isOpen(message) && message.proposal!.edits.length > 0);
-        tell({ is: "answered", id, messages, notice: messages.length ? leftOutWords(left_out) : "" }, { ...ended, ...(offer && { shown: offer.id }) });
+        if (newestOpen(messages)) called = null;
+        tell({ is: "answered", id, messages, notice: messages.length ? leftOutWords(left_out) : "" }, ended);
         if (isEndedElsewhere) ports.failed();
+        if (taught) onTaught?.();
         return messages;
       } catch (e) {
         tell({ is: "failed", id, why: errorText(e) }, ended);
@@ -136,7 +153,10 @@ export function createChat(ports: ChatPorts) {
     },
 
     /** Marks the proposal of this message on the board, in place of any other. */
-    present: (id: string) => show({ shown: id }),
+    present: (id: string) => {
+      called = id;
+      show({});
+    },
 
     /**
      * A proposal was applied or discarded. It is so on the screen from now on, also when the library cannot note it: the
@@ -144,7 +164,7 @@ export function createChat(ports: ChatPorts) {
      */
     async settle(id: string, state: Settled): Promise<void> {
       if (!now.messages.some((message) => message.id === id && isOpen(message))) return;
-      tell({ is: "settled", id, state }, now.shown === id ? { shown: null } : {});
+      tell({ is: "settled", id, state });
       try {
         await ports.settle(id, state);
       } catch (e) {
@@ -158,7 +178,7 @@ export function createChat(ports: ChatPorts) {
       show({ isClearing: true });
       try {
         await ports.clear();
-        tell({ is: "cleared" }, { isClearing: false, shown: null });
+        tell({ is: "cleared" }, { isClearing: false });
       } catch (e) {
         show({ isClearing: false, notice: errorText(e) });
       }

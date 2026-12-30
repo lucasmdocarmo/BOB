@@ -7,13 +7,15 @@ import { inTextField } from "./canvas/scene.ts";
 import { chosenInMenu } from "./editMenu.ts";
 import { leaving } from "./leaving.ts";
 import { listenForSettings } from "./settings/listen.ts";
-import { settingsWindow } from "./settings/store.ts";
+import { settings, settingsWindow } from "./settings/store.ts";
+import { followTheme } from "./settings/theme.ts";
 import "./styles/base.css";
 import "./styles/home.css";
 import "./styles/board.css";
 
 // Before the first board can open. Why it fails is for Home to say, and a board opens without the packs too.
 packs.load().catch(() => {});
+followTheme(settings);
 
 const root = document.getElementById("root");
 if (root) {

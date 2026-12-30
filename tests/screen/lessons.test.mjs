@@ -72,8 +72,17 @@ for (const [id, load] of Object.entries(LESSONS)) {
     });
   }
   test(`${id}: no piece moves from step to step`, () => {
-    const all = stepsOf(lesson).map((step) => drawingOf(sketchAt(lesson, step.id), inLetters).places);
-    for (const [n, places] of all.slice(1).entries()) for (const [key, place] of all[n]) assert.deepEqual(places.get(key), place, key);
+    const steps = stepsOf(lesson);
+    const all = steps.map((step) => drawingOf(sketchAt(lesson, step.id), inLetters).places);
+    for (const [n, places] of all.slice(1).entries()) {
+      // One that gets a longer list with this step grows downwards, and stays where it is.
+      const longer = new Set((steps[n + 1].grows.change ?? []).filter(({ details }) => details).map(({ key }) => key));
+      for (const [key, place] of all[n]) {
+        const now = places.get(key);
+        assert.ok(now.height === place.height || (longer.has(key) && now.height > place.height), key);
+        assert.deepEqual({ ...now, height: 0 }, { ...place, height: 0 }, key);
+      }
+    }
   });
 }
 
@@ -90,7 +99,7 @@ test("each need of ticket sales has its tick where it is met", async () => {
 });
 test("ticket sales uses nothing of a deep dive before the deep dives", async () => {
   const lesson = await LESSONS["ticket-sales"]();
-  const before = lesson.chapters.slice(0, STAGES.indexOf("Deep dives"));
+  const before = lesson.chapters.slice(0, STAGES.indexOf("Deep Dives"));
   const cards = cardsIn(lesson, before.flat());
   assert.ok(cards.length > 0);
   const found = JSON.stringify([before, cards]).match(/waiting room|live line|\bpass\b|\bcache|condition|end time|\bcopy of the (seat )?map/gi);
@@ -110,6 +119,17 @@ test("ticket sales keeps its promise about money, in the drawing too", async () 
     const has = (from, to) => joints.some((joint) => joint.from === from && joint.to === to);
     assert.deepEqual([has("job", "pay"), has("pay", "balancer"), has("pay", "booking")], [true, true, false], id);
   }
+});
+test("ticket sales names lost payment news and a limit of seats in chapter 7, also for the learner's own page", async () => {
+  const { lines } = answerOf(await LESSONS["ticket-sales"](), 7);
+  assert.equal(lines.filter((line) => /asks the company about each order that still waits/.test(line)).length, 1, lines.join("\n"));
+  assert.equal(lines.filter((line) => /at most six seats/.test(line)).length, 1, lines.join("\n"));
+});
+test("ticket sales shows a mark and a table only once a step speaks of them", async () => {
+  const lesson = await LESSONS["ticket-sales"]();
+  const db = (step) => sketchAt(lesson, step).pieces.find(({ key }) => key === "db");
+  assert.deepEqual(["see", "find", "take", "pay"].map((step) => db(step).later), [undefined, undefined, "one-owner", "one-owner"]);
+  assert.deepEqual(["see", "find", "take", "pay"].map((step) => db(step).details.includes("orders")), [false, false, false, true]);
 });
 test("ticket sales says what its model shows", async () => {
   const [hard] = hardsOf(await LESSONS["ticket-sales"]());

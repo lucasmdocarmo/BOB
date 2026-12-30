@@ -1,7 +1,10 @@
 // Which ink can be read where something lies. Most of a board is its own ground, but a shape or a group that was filled by
 // hand is a ground too: words in the board's ink may be as pale as the fill.
 import { bobOf, drawnPoints, isNewer, roleOf, turnedBack, type Body, type El, type Point } from "./bob.ts";
+import { listName } from "./details.ts";
+import { isOfNow, repainted, showsFill } from "./family.ts";
 import { LOOKS, inkFor, isGroupColour, laidOver, lookOf, type Look } from "./look.ts";
+import { formOf } from "./outline.ts";
 import { PIECE, captionLines, figureOf, isDrawn, under } from "./piece.ts";
 import { isOwn } from "./select.ts";
 
@@ -18,10 +21,11 @@ const LINE = 1.15 * PIECE.font;
  * that is no hex colour: `laidOver` passes over it.
  */
 function isGround(e: El): boolean {
-  const { type, width, height, fillStyle, backgroundColor: colour = "transparent" } = e;
-  if (isOwn(e) && roleOf(e) !== "group") return false; // a tag is too small, and a body is hollow
-  return FILLED.has(type) && width * height > 0 && fillStyle === "solid" && colour !== "transparent" && !isGroupColour(colour);
+  const { type, width, height, backgroundColor: colour = "" } = e;
+  if (isOwn(e) && roleOf(e) !== "group") return false; // a tag is too small, a body is hollow, and an outline is there for its own words
+  return FILLED.has(type) && width * height > 0 && isSolid(e) && !isGroupColour(colour);
 }
+const isSolid = ({ fillStyle, backgroundColor = "transparent" }: El): boolean => fillStyle === "solid" && backgroundColor !== "transparent";
 
 /** Whether a point lies in a shape as it is drawn. */
 function isIn(shape: El, [px, py]: Point): boolean {
@@ -61,13 +65,26 @@ function halfWay(arrow: El): Point {
  *
  * What lies under is the smallest filled shape or group that holds the middle of the words, or both ends of an arrow or a
  * line. The words in a shape lie on that shape. A fill that lets the ground through counts for as much as it covers.
+ *
+ * The words of a piece lie on the fill of its outline. A piece from before there were families keeps the ink that it has: it gets the
+ * one for its fill when that has just been changed, which `refilled` says of its outline, and has it from then on.
  */
-export function inkOver(all: readonly El[], look: Look): (e: El) => string {
+export function inkOver(all: readonly El[], look: Look, refilled: ReadonlySet<string> = new Set()): (e: El) => string {
   // The smallest last, as if it lay on top. Of two of one size the later one does, and a group lies under any shape.
   const isShape = (e: El) => Number(roleOf(e) !== "group");
   const grounds = all.filter((e) => !e.isDeleted && isGround(e)).sort((a, b) => b.width * b.height - a.width * a.height || isShape(a) - isShape(b));
   const byId = new Map(all.map((e) => [e.id, e]));
   const bodies = new Map(all.filter((e) => !e.isDeleted && roleOf(e) === "body" && !isNewer(e)).map((e) => [e.groupIds[0], e]));
+  const outlines = new Map(all.filter((e) => !e.isDeleted && roleOf(e) === "outline" && !isNewer(e) && isSolid(e) && showsFill(e)).map((e) => [e.groupIds[0], e]));
+
+  /** The outline that these words of a piece are written in, when it has a fill. A person's name and a store's list stand under it. */
+  const outlineOf = (e: El): El | undefined => {
+    const outline = e.type === "text" && INKED.has(roleOf(e)) ? outlines.get(e.groupIds[0]) : undefined;
+    const body = outline && bodies.get(e.groupIds[0]);
+    if (!body) return undefined;
+    const form = formOf(bobOf(body) as Body);
+    return form === "person" || (roleOf(e) === "kept" && listName(form) === "Keeps") ? undefined : outline;
+  };
 
   /** The points that must lie on a ground, for an element to lie on it. */
   const spotsOf = (e: El, holder: El | undefined): Point[] => {
@@ -93,13 +110,28 @@ export function inkOver(all: readonly El[], look: Look): (e: El) => string {
     if (inkFor("dark", colour) === inkFor("light", colour)) return colour; // no ink of ours: nothing to find out
     const holder = e.type === "text" ? byId.get(e.containerId ?? "") : undefined;
     const isInShape = holder !== undefined && holder.type !== "arrow" && isGround(holder);
-    if (grounds.length === 0 && !isInShape) return inkFor(look, colour);
+    const outline = outlineOf(e);
+    if (grounds.length === 0 && !isInShape && !outline) return inkFor(look, colour);
 
     const spots = spotsOf(e, holder);
     const below = grounds.filter((ground) => ground.id !== e.id && ground.id !== holder?.id && spots.every((spot) => isIn(ground, spot)));
     // Also when the shape is erased: an undo brings both back.
-    const layers = isInShape ? [...below, holder] : below;
-    const shows = layers.reduce((ground, layer) => over(layer, ground), LOOKS[look].canvas);
-    return inkFor(lookOf(shows), colour);
+    const shows = [...below, ...(isInShape ? [holder] : [])].reduce((ground, layer) => over(layer, ground), LOOKS[look].canvas);
+    const usual = inkFor(lookOf(shows), colour);
+    if (!outline) return usual;
+    const onFill = inkFor(lookOf(over(outline, shows)), colour);
+    return onFill === colour || refilled.has(outline.id) || isOfNow(outline) ? onFill : usual;
   };
+}
+
+/** What changes when all that is in an ink, and the families, take the colours of this look, by the ids of the elements. For when the rules cannot do it. */
+export function inksOn(all: readonly El[], look: Look): Map<string, Partial<El>> {
+  // The outlines first: the names are read on their fills.
+  const next = all.map((e) => (roleOf(e) === "outline" ? { ...e, ...repainted(e, look) } : e));
+  const ink = inkOver(next, look);
+  return new Map(next.flatMap((e, n) => {
+    const { strokeColor, backgroundColor } = all[n]!;
+    const to = ink(e);
+    return to === strokeColor && e.backgroundColor === backgroundColor ? [] : [[e.id, { strokeColor: to, backgroundColor: e.backgroundColor }] as const];
+  }));
 }

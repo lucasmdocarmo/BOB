@@ -1,5 +1,8 @@
-/* The look that every screen shares. BOB is dark. A board with a light background turns the page light while it is open:
-   every colour of :root has its light one below. */
+/* The look that every screen shares. The page is dark, or light when the learner chose that: the class `light`. A board has a look of
+   its own, whatever the page has: `on-dark` or `on-light` is around all that lies on or over the canvas, and around the drawing of a
+   lesson. What a board opens at the page's end goes by it too. Every colour of the dark block has its light one below. */
+.on-dark,
+:root:has(.work.on-dark) :is(.excalidraw-modal-container, .drag-label),
 :root {
   color-scheme: dark;
   --bg: #161618;
@@ -17,11 +20,21 @@
   --done: #4cc38a;
   --critical: #ff8080;
   --warn: #e3b341;
+  /* How good a way is, in a lesson. */
+  --weak: #f0a07c;
+  --good: #8ab8f0;
+  --strong: #6fcf97;
+  /* What a press does: BOB helps, the learner goes on, nothing happens. White letters on each have a contrast of at least 4.5. */
+  --help: #2563d9;
+  --go: #b85309;
+  --stop: #b3261e;
   /* Around what floats over the board: its edge, and its shadow. */
   --ring: #37373d;
   --shade: #0008;
   --ui: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
 }
+.on-light,
+:root:has(.work.on-light) :is(.excalidraw-modal-container, .drag-label),
 :root.light {
   color-scheme: light;
   --bg: #f4f3ef;
@@ -38,12 +51,19 @@
   --done: #1a7f4b;
   --critical: #c02626;
   --warn: #9a6700;
+  --weak: #a23b12;
+  --good: #1c5fa8;
+  --strong: #1c6b3a;
+  --help: #2563d9;
+  --go: #b85309;
+  --stop: #b3261e;
   --ring: #dad8d0;
   --shade: #0002;
 }
+:is(.on-dark, .on-light, .drag-label) { color: var(--ink); }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; }
-/* Over the dark in index.html, which is there for the first paint alone: past the page's edge a scroll can show it. */
+/* Over the ground in index.html, which is there for the first paint alone: past the page's edge a scroll can show it. */
 html { background: var(--bg) !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
 #root { display: flex; flex-direction: column; }
@@ -62,6 +82,13 @@ button:disabled { cursor: default; opacity: .5; }
 .btn.main { background: var(--fill); border-color: var(--fill); color: var(--onfill); font-weight: 600; }
 /* Its own colour is the page's: a ring in it could not be seen. */
 .btn.main:focus-visible { outline-color: var(--ink); }
+/* Buttons that offer equal ways: of one shape, size and weight, and as wide as each other. */
+.presses { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; font-size: 14px; }
+.btn.press { min-height: 34px; padding: 4px 6px; border-color: transparent; background: var(--help); color: #fff; font-weight: 700; line-height: 18px; }
+.btn.press.go { background: var(--go); }
+.btn.press.stop { background: var(--stop); }
+.btn.press:hover { border-color: #fff9; }
+.btn.press:focus-visible { outline-color: var(--ink); }
 .btn.quiet { background: none; border-color: transparent; color: var(--soft); }
 .btn.quiet:hover:not(:disabled) { color: var(--ink); background: var(--raise); }
 .field { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); resize: none; }

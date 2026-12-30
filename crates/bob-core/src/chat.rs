@@ -7,13 +7,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::design::one_line;
 use crate::proposal::{self, Split};
-use crate::{Described, Design, Ended, Error, Prompt, Proposal, Result};
+use crate::{Change, Described, Design, Edit, Ended, Error, Prompt, Proposal, Result, Step};
 
 mod kept;
 mod rules;
 mod stage;
 
 pub use rules::NO_ADDRESS;
+pub(crate) use stage::ON_THE_BOARD;
 pub use stage::{About, Aim};
 
 /// The most characters of a question. The sentence in `prompt` says it too.
@@ -26,6 +27,8 @@ const NAME_LIMIT: usize = 60;
 const TALK_LIMIT: usize = 40_000;
 /// The most characters of one message in it. Two of them always fit.
 const MESSAGE_LIMIT: usize = 16_000;
+/// Stands where a message was cut.
+const CUT: &str = " ... (cut)";
 /// What Claude's input is made of. Nothing that somebody else wrote may open or close one of these.
 const TAGS: [&str; 4] = ["design", "conversation_so_far", "challenge", "document"];
 /// The same, and the block of changes: a verdict or an `odd` that Claude quotes from there would count as its own. A plain
@@ -84,6 +87,8 @@ pub struct NewAnswer {
     /// As in a [`ChatMessage`].
     pub odd: bool,
     pub proposal: Option<Proposal>,
+    /// The steps by which it teaches the stage. Only a whole answer to [`Aim::Teach`] has any, and never a single one.
+    pub steps: Vec<Step>,
 }
 
 /// A question of the learner's, with all that Claude is given for it.
@@ -95,6 +100,8 @@ pub struct Asked<'a> {
     pub history: &'a [ChatMessage],
     /// The stage that it is about. `None` on a board of the learner's own.
     pub about: Option<About<'a>>,
+    /// The learner pressed "Explain" under what was proposed last. Never told by the words: "Explain a cache" is another question.
+    pub explains: bool,
     /// The ids of the settings, such as `pt` and `friendly`.
     pub language: &'a str,
     pub tone: &'a str,
@@ -107,7 +114,7 @@ pub struct Asked<'a> {
 ///
 /// [`Error::Invalid`] when the question is empty or longer than 8,000 characters, or when there is no such stage.
 pub fn prompt(asked: &Asked<'_>) -> Result<(Prompt, usize)> {
-    let &Asked { question, design, history, about, language, tone } = asked;
+    let &Asked { question, design, history, about, explains, language, tone } = asked;
     let question = question.trim();
     if question.is_empty() {
         return Err(Error::Invalid("Type a question first.".into()));
@@ -118,36 +125,81 @@ pub fn prompt(asked: &Asked<'_>) -> Result<(Prompt, usize)> {
     let mut input = about.map(|about| stage::told(&about)).transpose()?.unwrap_or_default();
     let Described { text, left_out } = design.described();
     input.push_str(&format!("<design>\n{text}\n</design>\n\n"));
+    let explained = if explains { explained(history, about.as_ref()) } else { None };
     if !history.is_empty() {
-        input.push_str(&format!("<conversation_so_far>\n{}\n</conversation_so_far>\n\n", talk(history)));
+        // Another way has to differ from the one that there is, however long ago that came.
+        let solution =
+            about.filter(|about| about.another && about.aim == Aim::Solve).and_then(|about| solved(history, about.stage));
+        let talk = talk(history, solution.or(explained), explained, design);
+        input.push_str(&format!("<conversation_so_far>\n{talk}\n</conversation_so_far>\n\n"));
     }
     input.push_str("The learner's new message:\n");
     // About a stage it may not bring a guide of its own.
     input.push_str(&if about.is_some() { without_stage_tags(question) } else { without(&["changes"], question) });
-    let rules = rules::rules(language, tone, about.map(|About { stage, aim, another, .. }| (stage, aim, another)));
+    let rules = rules::rules(language, tone, about.as_ref(), explained.is_some());
     Ok((Prompt { rules, input }, left_out))
 }
 
+/// The place of the last solution of a stage that came whole.
+fn solved(history: &[ChatMessage], stage: u8) -> Option<usize> {
+    let is_solution = |message: &ChatMessage| {
+        message.role == Role::Claude && message.aim == Aim::Solve && message.stage == Some(stage) && message.ended == Ended::Whole
+    };
+    history.iter().rposition(is_solution)
+}
+
+/// The place of the proposal that "Explain" is about: the last one of the same stage.
+fn explained(history: &[ChatMessage], about: Option<&About<'_>>) -> Option<usize> {
+    if about.is_some_and(|about| about.aim != Aim::Ask) {
+        return None;
+    }
+    let stage = about.map(|about| about.stage);
+    let proposes = |message: &ChatMessage| message.proposal.as_ref().is_some_and(|proposal| !proposal.edits.is_empty());
+    history.iter().rposition(|message| message.stage == stage && proposes(message))
+}
+
+const LEFT_OUT: &str = "[Earlier messages are left out.]";
+
 /// The last twenty messages, or fewer when they are too long: the oldest go first, and a line says so. The last question
-/// and its answer always stay.
-fn talk(history: &[ChatMessage]) -> String {
-    let older = history.len().saturating_sub(HISTORY_LIMIT);
-    let messages: Vec<_> = history.iter().skip(older).map(earlier).collect();
+/// and its answer always stay. So does the message at `solution`, before the others when it is older than they are. When it
+/// is too much beside the last two, its end is cut. The one at `explained` goes with the changes that it proposes to
+/// `design`, the board of now.
+fn talk(history: &[ChatMessage], solution: Option<usize>, explained: Option<usize>, design: &Design) -> String {
+    let earlier = |(at, message)| earlier(message, (explained == Some(at)).then_some(design));
+    let mut first = history.len().saturating_sub(HISTORY_LIMIT);
+    let messages: Vec<_> = history.iter().enumerate().skip(first).map(earlier).collect();
     let mut dropped = 0;
     loop {
         let kept = messages.get(dropped..).unwrap_or_default();
-        let left_out = (older + dropped > 0).then_some("[Earlier messages are left out.]");
-        let talk = left_out.into_iter().chain(kept.iter().map(String::as_str)).collect::<Vec<_>>().join("\n\n");
-        if kept.len() <= 2 || talk.chars().count() <= TALK_LIMIT {
+        let older = solution.filter(|at| *at < first).and_then(|at| Some((at, earlier((at, history.get(at)?)))));
+        let with = |solution: Option<&str>| {
+            let at = older.as_ref().map(|(at, _)| *at);
+            // Between the solution and the others, and before the first of all that go.
+            let between = at.is_some_and(|at| at + 1 < first).then_some(LEFT_OUT);
+            let before = (at.unwrap_or(first) > 0).then_some(LEFT_OUT);
+            let parts = before.into_iter().chain(solution).chain(between).chain(kept.iter().map(String::as_str));
+            parts.collect::<Vec<_>>().join("\n\n")
+        };
+        let talk = with(older.as_ref().map(|(_, said)| said.as_str()));
+        let too_many = talk.chars().count().saturating_sub(TALK_LIMIT);
+        if too_many == 0 {
             return talk;
         }
+        if kept.len() <= 2 {
+            let Some((_, said)) = &older else { return talk };
+            let room = said.chars().count().saturating_sub(too_many + CUT.len());
+            let shorter = said.chars().take(room).collect::<String>() + CUT;
+            return with(Some(&shorter));
+        }
         dropped += 1;
+        first += 1;
     }
 }
 
 /// An earlier message under the name of who wrote it, with a note of how it ended. Only its first line starts at the
-/// margin, so nothing in it can pass for another speaker, and only BOB's own notes stand in brackets at its end.
-fn earlier(message: &ChatMessage) -> String {
+/// margin, so nothing in it can pass for another speaker, and only BOB's own notes stand in brackets at its end. Between the two,
+/// where they are to be explained on a `board`, stands each change that it proposes, as Claude writes them.
+fn earlier(message: &ChatMessage, board: Option<&Design>) -> String {
     let who = match message.role {
         Role::Learner => "Learner",
         Role::Claude => "You",
@@ -183,15 +235,52 @@ fn earlier(message: &ChatMessage) -> String {
     }
     let mut said = indented(lines);
     if let Some(kept) = said.char_indices().nth(MESSAGE_LIMIT).and_then(|(end, _)| said.get(..end)) {
-        said = format!("{kept} ... (cut)");
+        said = format!("{kept}{CUT}");
     }
-    let notes = indented([ended, proposed].into_iter().filter(|note| !note.is_empty()));
+    let changes = board.map(|design| changes_now(message, design)).unwrap_or_default();
+    let notes = [ended].into_iter().chain(changes.iter().map(String::as_str)).chain([proposed]);
+    let notes = indented(notes.filter(|note| !note.is_empty()));
     match (said.is_empty(), notes.is_empty()) {
         (_, true) => format!("{who}: {said}"),
         // A note always has a line of its own, so that the rules can say so.
         (true, false) => format!("{who}:\n  {notes}"),
         (false, false) => format!("{who}: {said}\n  {notes}"),
     }
+}
+
+/// The changes that a message proposes, one on each line, with the ids that its things have in the `design` of now: ids go by the
+/// place of a thing, so an old one may mean another by now. What is not there stands with its words in place of an id.
+fn changes_now(message: &ChatMessage, design: &Design) -> Vec<String> {
+    let edits = || message.proposal.iter().flat_map(|proposal| &proposal.edits);
+    // What the message itself calls the things that it names.
+    let mut called = BTreeMap::new();
+    let _ = relinked(&message.text, false, &mut |id, words| {
+        called.extend(words.map(|words| (id.to_owned(), words.to_owned())));
+        String::new()
+    });
+    let added = |new: &str| {
+        edits().find_map(|change| match &change.edit {
+            Edit::Add { id, name, part, .. } if id == new => Some(if name.is_empty() { part } else { name }),
+            _ => None,
+        })
+    };
+    let now = |id: &str| {
+        if let Some(name) = added(id) {
+            // It got an id on the board when it was applied. Its name tells which, as long as nothing else has the same.
+            let mut same =
+                design.pieces.iter().filter(|piece| message.state == Some(ProposalState::Applied) && piece.label == *name);
+            return same.next().filter(|_| same.next().is_none()).map_or(name, |piece| &piece.id).clone();
+        }
+        let there = message.parts.get(id).and_then(|element| design.id_of(element));
+        there.map(str::to_owned).unwrap_or_else(|| match called.get(id) {
+            Some(words) => format!("{words} (no longer on the board)"),
+            None => "something that is no longer on the board".into(),
+        })
+    };
+    // What stands beside a piece as a hint is no change that has to be explained.
+    let changes = edits().filter(|change| !matches!(change.edit, Edit::Comment { .. }));
+    let changes = changes.map(|change| Change { edit: change.edit.clone().with_ids(now), why: change.why.clone() });
+    changes.filter_map(|change| serde_json::to_string(&change).ok()).map(|change| without_stage_tags(&change)).collect()
 }
 
 /// Lines as one text, all but the first two spaces from the margin.
@@ -262,12 +351,23 @@ pub(crate) fn is_unseen(sign: char) -> bool {
 /// the name of its thing. `parts` has what the links and the changes name, so that both still mean the same on a later board.
 ///
 /// What an answer can hold depends on what it is `about`: a verdict counts in a review, and a line for the document in a
-/// solution.
+/// solution, and only an answer that teaches has steps.
 ///
-/// The text can be empty although there is a proposal.
+/// The text can be empty although there is a proposal, or steps.
 #[must_use]
 pub fn answered(raw: &str, ended: Ended, design: &Design, about: Option<(u8, Aim)>) -> NewAnswer {
-    let Split { text: said, proposal, ready, odd } = proposal::split(raw, ended, design, about.map_or(Aim::Ask, |(_, aim)| aim));
+    linked(proposal::split(raw, ended, design, about), ended, design)
+}
+
+/// The same for an answer to "Explain", which proposes nothing: a block of changes that it has all the same is dropped, and its words
+/// stay. As a newer proposal it would take the place of the one that it explains.
+#[must_use]
+pub fn explaining(raw: &str, ended: Ended, design: &Design) -> NewAnswer {
+    let split = proposal::split(raw, ended, design, None);
+    linked(Split { proposal: None, odd: false, ..split }, ended, design)
+}
+
+fn linked(Split { text: said, proposal, ready, odd, steps }: Split, ended: Ended, design: &Design) -> NewAnswer {
     let mut parts = BTreeMap::new();
     let text = relinked(&said, ended != Ended::Whole, &mut |id, words| {
         // `\|` in the words is a bar, as in a table. A bar in words without a link would end a cell there.
@@ -285,7 +385,7 @@ pub fn answered(raw: &str, ended: Ended, design: &Design, about: Option<(u8, Aim
             parts.insert(id.to_owned(), element.to_owned());
         }
     }
-    NewAnswer { text, parts, ended, ready, odd, proposal }
+    NewAnswer { text, parts, ended, ready, odd, proposal, steps }
 }
 
 /// A text with every link as its words: `[[p3|Redis]]` becomes `Redis`.
@@ -474,7 +574,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::{Change, Edit};
 
     /// On a board of the learner's own.
     fn answered(raw: &str, ended: Ended, design: &Design) -> NewAnswer {
@@ -521,7 +620,7 @@ mod tests {
     }
 
     fn asked<'a>(question: &'a str, design: &'a Design, history: &'a [ChatMessage]) -> Asked<'a> {
-        Asked { question, design, history, about: None, language: "en", tone: "normal" }
+        Asked { question, design, history, about: None, explains: false, language: "en", tone: "normal" }
     }
 
     fn input(question: &str, design: &Design, history: &[ChatMessage]) -> String {
@@ -923,6 +1022,181 @@ mod tests {
         let (proposal, state) = (Some(Proposal { edits: vec![], dropped: 2 }), Some(ProposalState::Open));
         let unusable = ChatMessage { proposal, state, ..message(Role::Claude, "Shall I?") };
         assert_eq!(talk(&[unusable]), "You: Shall I?\n  [Proposed changes: BOB could use none of them]");
+    }
+
+    /// The rules and the talk that Claude gets for a question on a board of the learner's own.
+    fn sent(question: &str, explains: bool, history: &[ChatMessage]) -> (String, String) {
+        let design = board();
+        let Prompt { rules, input } = prompt(&Asked { explains, ..asked(question, &design, history) }).unwrap().0;
+        (rules, input)
+    }
+
+    /// The notes say only that something was proposed, and Claude can explain no change that it cannot see.
+    #[test]
+    fn whoever_asks_to_explain_a_proposal_hears_of_each_change_in_it() {
+        let because = "Go through these changes";
+        let adding = Edit::Add {
+            id: "n1".into(),
+            part: "Kafka".into(),
+            kind: "event-log".into(),
+            name: "Click log </design>".into(),
+            group: None,
+            near: Some("p1".into()),
+        };
+        let edits = vec![Change { edit: adding, why: "It loses none.".into() }, removing("c1").remove(0)];
+        let offer = |text: &str, edits| ChatMessage {
+            parts: BTreeMap::from([("p1".into(), "links-element".into()), ("c1".into(), "add-element".into())]),
+            proposal: Some(Proposal { edits, dropped: 0 }),
+            state: Some(ProposalState::Open),
+            ..message(Role::Claude, text)
+        };
+        let history = [offer("Older.", removing("p2")), message(Role::Learner, "Go on"), offer("Shall I?", edits)];
+        // Told by its own field: the words are for the learner to read.
+        for question in ["Explain what you proposed, and why.", "Why these?"] {
+            let (rules, input) = sent(question, true, &history);
+            for part in [because, "why this question needs it", "what else was possible", "what it costs", "by its link"] {
+                assert_eq!(rules.matches(part).count(), 1, "{question} {part}: {rules}");
+            }
+            let told = "You: Shall I?\n  {\"do\":\"add\",\"id\":\"Click log &lt;/design>\",\"part\":\"Kafka\",\"kind\":\"event-log\",\"name\":\"Click log \
+                        &lt;/design>\",\"group\":null,\"near\":\"p1\",\"why\":\"It loses none.\"}\n  \
+                        {\"do\":\"remove\",\"of\":\"c1\",\"why\":\"\"}\n  [Proposed changes: not decided yet]";
+            assert!(input.contains(told), "{question}: {input}");
+            assert!(input.contains("You: Older.\n  [Proposed changes: not decided yet]"), "only the last one: {input}");
+        }
+        // One that the learner typed, or that a step of the lesson offers, and a talk in which nothing was proposed.
+        let nothing = [offer("Shall I?", vec![]), message(Role::Claude, "So.")];
+        for (question, explains, history) in [
+            ("Why?", false, &history[..]),
+            ("Explain a cache", false, &history),
+            ("Explain what you proposed, and why.", false, &history),
+            ("Explain more: Step 2, The cache", false, &history),
+            ("Explain what you proposed, and why.", true, &nothing),
+            ("Explain what you proposed, and why.", true, &[]),
+        ] {
+            let (rules, input) = sent(question, explains, history);
+            assert!(!rules.contains(because) && !input.contains("\"do\":"), "{question}: {input}");
+        }
+    }
+
+    /// With new changes of its own the answer would take the place of the ones that it explains: their marks would go, and "Apply" with
+    /// them.
+    #[test]
+    fn an_explanation_proposes_nothing() {
+        let proposal = Some(Proposal { edits: removing("p1"), dropped: 0 });
+        let history = [ChatMessage { proposal, state: Some(ProposalState::Open), ..message(Role::Claude, "Shall I?") }];
+        let (with, without) = (sent("Explain this", false, &history).0, sent("Explain this", true, &history).0);
+        // The block, and each thing that can stand in it.
+        for part in ["<changes>", "{\"do\":"] {
+            assert!(with.contains(part) && !without.contains(part), "{part}: {without}");
+        }
+        assert!(without.contains("propose nothing new") && without.contains(rules::ANSWER_OF_ITS_OWN), "{without}");
+
+        // Claude may write a block all the same.
+        let block = "\n<changes>\n{\"do\":\"rename\",\"of\":\"p2\",\"name\":\"Counts\"}\n{\"do\":\"odd\"}\n</changes>";
+        for ended in [Ended::Whole, Ended::Stopped, Ended::Cut] {
+            let NewAnswer { text, parts, proposal, odd, ready, .. } =
+                explaining(&format!("The [[p1|Link service]] keeps it.{block}"), ended, &board());
+            assert_eq!(
+                (text.trim_end(), proposal, odd, ready),
+                ("The [[p1|Link service]] keeps it.", None, false, None),
+                "{ended:?}"
+            );
+            assert_eq!(parts.into_keys().collect::<Vec<_>>(), ["p1"], "only what its words name");
+        }
+        assert_eq!(explaining(block, Ended::Whole, &board()).text.trim(), "");
+    }
+
+    /// The ids go by the place of a thing, so on a board that has changed since they mean others.
+    #[test]
+    fn a_proposal_is_explained_with_the_ids_of_the_board_of_now() {
+        let element = |id: &str, element: &str| (id.to_string(), element.to_string());
+        let parts = BTreeMap::from([
+            element("p1", "links-element"),
+            element("p2", "counts-element"),
+            element("c1", "add-element"),
+            element("g1", "region-element"),
+        ]);
+        let add = |id: &str, name: &str, near: &str| Edit::Add {
+            id: id.into(),
+            part: "Kafka".into(),
+            kind: "event-log".into(),
+            name: name.into(),
+            group: Some("g1".into()),
+            near: Some(near.into()),
+        };
+        let connect =
+            |from: &str, to: &str| Edit::Connect { from: from.into(), to: to.into(), label: String::new(), later: true };
+        let edits = [
+            Edit::Swap { of: "p2".into(), part: "Valkey".into(), kind: "cache".into() },
+            add("n1", "Click log", "p1"),
+            connect("p2", "n1"),
+            add("n2", "", "n1"),
+            Edit::Remove { of: "c1".into() },
+            // A hint beside a piece is none that has to be explained.
+            Edit::Comment { of: "p1".into(), text: "keeps no data itself".into() },
+        ];
+        let edits = edits.map(|edit| Change { edit, why: String::new() }).to_vec();
+        let of = |state, design: &Design| {
+            let proposal = Some(Proposal { edits: edits.clone(), dropped: 0 });
+            let text = "The [[p1|link service]] waits.";
+            let history = [ChatMessage { parts: parts.clone(), proposal, state: Some(state), ..message(Role::Claude, text) }];
+            let input = prompt(&Asked { explains: true, ..asked("Explain", design, &history) }).unwrap().0.input;
+            let changes = input.lines().filter_map(|line| line.trim().strip_prefix("{\"do\":"));
+            let changes = changes.map(|line| serde_json::from_str::<serde_json::Value>(&format!("{{\"do\":{line}")).unwrap());
+            changes
+                .map(|change| {
+                    let ids = ["id", "of", "from", "to", "group", "near"].iter().filter_map(|field| change[field].as_str());
+                    ids.collect::<Vec<_>>().join(" | ")
+                })
+                .collect::<Vec<_>>()
+        };
+
+        // The learner has erased the first piece, and with it the arrow. The second one is the first now.
+        let mut now = board();
+        now.links.clear();
+        now.pieces.remove(0);
+        now.pieces[0].id = "p1".into();
+        now.pieces.push(crate::Piece {
+            id: "p2".into(),
+            element: "billing".into(),
+            label: "Billing".into(),
+            ..now.pieces[0].clone()
+        });
+        let gone = "link service (no longer on the board)";
+        assert_eq!(
+            of(ProposalState::Open, &now),
+            [
+                "p1".to_string(),
+                format!("Click log | g1 | {gone}"),
+                "p1 | Click log".into(),
+                "Kafka | g1 | Click log".into(),
+                "something that is no longer on the board".into(),
+            ]
+        );
+
+        // What was added stands there under an id of its own. Of two with the same name nobody can tell which it is.
+        let log =
+            |id: &str| crate::Piece { id: id.into(), element: id.into(), label: "Click log".into(), ..now.pieces[0].clone() };
+        let mut applied = now.clone();
+        applied.pieces.push(log("p3"));
+        assert_eq!(of(ProposalState::Applied, &applied)[1..3], [format!("p3 | g1 | {gone}"), "p1 | p3".into()]);
+        assert_eq!(of(ProposalState::Open, &applied)[2], "p1 | Click log", "not added yet, so it is another one");
+        applied.pieces.push(log("p4"));
+        assert_eq!(of(ProposalState::Applied, &applied)[2], "p1 | Click log");
+    }
+
+    /// Also one from before the last twenty messages.
+    #[test]
+    fn a_proposal_that_is_long_ago_can_be_explained() {
+        let state = Some(ProposalState::Applied);
+        let proposal = Some(Proposal { edits: removing("c1"), dropped: 0 });
+        let parts = BTreeMap::from([("c1".into(), "add-element".into())]);
+        let mut history = vec![ChatMessage { proposal, state, parts, ..message(Role::Claude, "So.") }];
+        history.extend((0..30).map(|n| message(if n % 2 == 0 { Role::Learner } else { Role::Claude }, &format!("Message {n}."))));
+        let (_, input) = sent("Explain this", true, &history);
+        let told = "You: So.\n  {\"do\":\"remove\",\"of\":\"c1\",\"why\":\"\"}\n  [Proposed changes: applied";
+        assert!(input.contains(told), "{input}");
+        assert!(!sent("Explain this", false, &history).1.contains("You: So."));
     }
 
     #[test]

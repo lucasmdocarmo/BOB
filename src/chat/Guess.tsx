@@ -5,6 +5,7 @@ import { isComposing } from "../canvas/field.ts";
 import { ToClaude } from "../challenge/StageBar.tsx";
 import { STAGES } from "../challenge/stages.ts";
 import { TOO_LATE, ownKeys } from "./keys.ts";
+import { EMPTY_WRITTEN } from "./words.ts";
 
 /** Longer ones do not fit into the field. */
 const LONGEST = 500;
@@ -19,18 +20,23 @@ export type Guessing = {
 type Props = {
   /** A new one with each press of "Solve This Stage", which brings the focus here. */
   guessing: Guessing;
-  canAsk: boolean;
+  /** Why Claude cannot be asked at this moment, or "". */
+  whyNot: () => string;
   onType: (text: string) => void;
   /** With "" when the learner has none. */
   onAsk: (guess: string) => void;
+  /** Has Claude look at what was typed, without solving the stage. Gives why it does not, or "". */
+  onCheck: (answer: string) => string;
   onCancel: () => void;
   /** The lesson of the question has the answer, and not Claude. */
   isLesson?: boolean;
 };
 
-export function Guess({ guessing, canAsk, onType, onAsk, onCancel, isLesson = false }: Props): ReactNode {
+export function Guess({ guessing, whyNot, onType, onAsk, onCheck, onCancel, isLesson = false }: Props): ReactNode {
   const asks = useId();
   const [text, setText] = useState(guessing.text);
+  /** Why the last press did nothing, or "". */
+  const [why, setWhy] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
   const [keys] = useState(ownKeys);
   const cameAt = useMemo(() => performance.now(), [guessing]);
@@ -42,7 +48,15 @@ export function Guess({ guessing, canAsk, onType, onAsk, onCancel, isLesson = fa
     at?.setSelectionRange(at.value.length, at.value.length);
   }, [guessing]);
 
-  const canShow = canAsk && text.trim() !== "";
+  const show = () => {
+    // A lesson asks Claude nothing.
+    const not = isLesson ? "" : whyNot();
+    if (not) setWhy(not);
+    else onAsk(text);
+  };
+  const check = () => {
+    setWhy(text.trim() ? whyNot() || onCheck(text) : EMPTY_WRITTEN);
+  };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || isComposing(e)) return;
     e.preventDefault(); // or macOS leaves full screen
@@ -53,7 +67,7 @@ export function Guess({ guessing, canAsk, onType, onAsk, onCancel, isLesson = fa
     if (e.key !== "Enter" || e.shiftKey || isComposing(e)) return;
     e.preventDefault();
     // A second, slow Enter on "Solve This Stage" finds the guess of before here.
-    if (!e.repeat && canShow && (text !== guessing.text || performance.now() - cameAt > TOO_LATE)) onAsk(text);
+    if (!e.repeat && text.trim() && (text !== guessing.text || performance.now() - cameAt > TOO_LATE)) show();
   };
   return (
     <div className="guess" role="group" aria-labelledby={asks} onKeyDown={onKeyDown}>
@@ -69,24 +83,28 @@ export function Guess({ guessing, canAsk, onType, onAsk, onCancel, isLesson = fa
         placeholder="Your guess"
         onChange={(e) => {
           setText(e.target.value);
+          setWhy("");
           onType(e.target.value);
         }}
         onKeyDown={onFieldKey}
         onKeyUp={keys.onKeyUp}
         onBlur={keys.onBlur}
       />
-      <div className="acts">
-        <ToClaude className="btn main" isOn={canShow} onPress={() => onAsk(text)}>
-          Show me the answer
+      <div className="presses">
+        <ToClaude className="btn press" isOn onPress={show}>
+          Show me the Answer
         </ToClaude>
-        <ToClaude isOn={canAsk} onPress={() => onAsk("")}>
-          Skip the guess
+        <ToClaude className="btn press go" isOn onPress={check}>
+          Check my Answer
         </ToClaude>
         {/* It stands where nothing was before, under a pointer that may still be clicking. */}
-        <button type="button" className="btn quiet" onClick={(e) => e.detail <= 1 && onCancel()}>
+        <ToClaude className="btn press stop" isOn onPress={onCancel}>
           Cancel
-        </button>
+        </ToClaude>
       </div>
+      <p className="why-not" role="status">
+        {why}
+      </p>
     </div>
   );
 }

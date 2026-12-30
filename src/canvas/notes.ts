@@ -2,7 +2,7 @@
 // write in and erase like any other. src/challenge/notes.ts says what is in one, and where it goes.
 import { NOTE, madeRoom, placeOf, type Noted } from "../challenge/notes.ts";
 import { boxOf, isPlaced, noteOf, stamp, withoutNotes, type Box, type Point, type Shown } from "../pieces/bob.ts";
-import { STYLES } from "../pieces/style.ts";
+import { LINES, STYLES } from "../pieces/style.ts";
 import { newElementWith } from "./editor.ts";
 import { holdersOf, make, type Element, type Elements } from "./elements.ts";
 import { movedBy } from "./moving.ts";
@@ -84,13 +84,13 @@ export function noted(all: Elements, stage: number, words: string, { shown, ink,
   const [note] = all.filter((e) => !e.isDeleted && noteOf(e) === stage);
   if (note) return wordsIn(all, note)?.originalText === words ? null : reworded(all, note, words, ink);
 
-  const { roughness, fontFamily } = STYLES[shown];
+  const { fontFamily } = STYLES[shown];
   const how = { fontSize: NOTE.font, fontFamily, textAlign: "left", verticalAlign: "top", strokeColor: ink };
   const { height } = worded(words, NOTE, how as Wording, 1).box;
   const { notes, others } = placesOn(all);
   const [x, y] = placeOf(stage, others, notes, height, start);
   const id = `note-${stamp()}`;
-  const made = make([{ id, type: "rectangle", x, y, width: NOTE.width, height, ...COLOURS, fillStyle: "solid", strokeWidth: 1, strokeStyle: "solid", roughness, roundness: null, customData: { bob: { role: "note", stage } }, label: { ...how, text: words } }]);
+  const made = make([{ id, type: "rectangle", x, y, width: NOTE.width, height, ...COLOURS, fillStyle: "solid", ...LINES[shown], strokeStyle: "solid", roundness: null, customData: { bob: { role: "note", stage } }, label: { ...how, text: words } }]);
   return [...withRoom(all, { id, stage, x, y, width: NOTE.width, height }, null), ...made];
 }
 

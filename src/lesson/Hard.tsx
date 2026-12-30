@@ -1,6 +1,7 @@
 // A hard part of a design: a story in which it goes wrong, the learner's own idea, and only then the ways to do it.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { isComposing } from "../canvas/field.ts";
+import { useEscape } from "./escape.ts";
 import { shows, type Goes } from "./going.ts";
 import type { Hard, Way } from "./lesson.ts";
 import { Model } from "./Model.tsx";
@@ -58,9 +59,16 @@ function YourTurn({ hard, going }: Pick<Props, "hard" | "going">): ReactNode {
 function PressOf({ press: { button, asks, works, fails }, isOpen, onOpen }: { press: Hard["presses"][number]; isOpen: boolean; onOpen: () => void }): ReactNode {
   const [isAsked, setIsAsked] = useState(false);
   const [isShown, setIsShown] = useState(false);
+  const isAsking = isAsked && !isShown;
+  const own = useRef<HTMLButtonElement>(null);
+  useEscape(isAsking, () => {
+    own.current?.focus({ preventScroll: true });
+    setIsAsked(false);
+  });
   return (
     <section className="press">
       <button
+        ref={own}
         type="button"
         className="btn"
         aria-expanded={isAsked}
@@ -72,7 +80,7 @@ function PressOf({ press: { button, asks, works, fails }, isOpen, onOpen }: { pr
         {button}
       </button>
       {isAsked && <p>{asks}</p>}
-      {isAsked && !isShown && (
+      {isAsking && (
         <button
           type="button"
           className="btn main"

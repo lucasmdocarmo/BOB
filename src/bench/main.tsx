@@ -128,9 +128,9 @@ function BenchPage() {
           showPanel(panel);
           const b = await open(scene || JSON.stringify({ elements: [], appState: { viewBackgroundColor: DARK } }), palette);
           // Nearly all of them are about boards of icons, and an empty one goes by its pen.
-          const { roughness, fontFamily } = STYLES.icon;
+          const { roughness, strokeWidth, fontFamily } = STYLES.icon;
           if (b.bob.view().style === "drawn" && !b.editor.getSceneElements().some((e) => roleOf(e as El) === "body")) {
-            b.editor.updateScene({ appState: { currentItemRoughness: roughness, currentItemFontFamily: fontFamily }, captureUpdate: CaptureUpdateAction.NEVER });
+            b.editor.updateScene({ appState: { currentItemRoughness: roughness, currentItemStrokeWidth: strokeWidth, currentItemFontFamily: fontFamily }, captureUpdate: CaptureUpdateAction.NEVER });
             await b.hand.quiet();
           }
           return b;
@@ -177,7 +177,7 @@ function BenchPage() {
         {result && `. ${result.name}: ${result.ok ? "ok" : result.saw.filter((line) => line.startsWith("WRONG")).join(" ")}`}
       </p>
       <div className="body">
-        <div className="work">
+        <div className={`work on-${look}`}>
           <Workspace
             key={shown.number}
             scene={shown.scene}

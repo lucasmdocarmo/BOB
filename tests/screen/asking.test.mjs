@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createChat } from "../../src/chat/asking.ts";
-import { solutionIn, solvedIn } from "../../src/chat/talk.ts";
+import { appliedIn, canExplain, isQuiet, judgedIn, solutionIn, waitingIn } from "../../src/chat/talk.ts";
 
 const idle = () => new Promise((ok) => setImmediate(ok));
 const message = (id, role = "claude", more = {}) => ({ id, role, text: id, parts: {}, ended: "whole", proposal: null, state: null, created_at: 1, ...more });
@@ -249,22 +249,38 @@ test("a chat is not cleared while an answer comes, nor is one asked while it is 
 /** An answer with changes in it, or with none that BOB could read. */
 const offer = (id, edits = [{ do: "remove", of: "p1" }]) => message(id, "claude", { proposal: { edits, dropped: 1 }, state: "open" });
 
-test("the changes that come with an answer show on the board by themselves, and go with the next question", async () => {
+test("the newest card is marked on the board by itself for as long as it can be applied", async () => {
   const b = bench({ load: async () => [message("m1", "learner"), offer("m2")] });
   const { answer } = await b.asking();
-  assert.equal(b.chat.get().shown, null, "what was read from the library waits to be asked for");
+  assert.equal(b.chat.get().shown, "m2", "also one from before, and while Claude is asked about it");
   answer.yes({ messages: [message("m3", "learner"), offer("m4")], left_out: 0 });
   await idle();
   assert.equal(b.chat.get().shown, "m4");
-  b.chat.present("m2");
-  assert.equal(b.chat.get().shown, "m2", "one at a time");
   b.ask("And now?");
-  await idle();
-  assert.equal(b.chat.get().shown, null);
-  assert.equal(b.chat.get().messages.at(-1).state, "open", "a question discards nothing");
   b.asked.at(-1).answer.no("No network.");
   await idle();
-  assert.equal(b.chat.get().shown, null, "a question that fails brings nothing back");
+  assert.equal(b.chat.get().shown, "m4");
+  b.ask("Explain it.");
+  await idle();
+  b.asked.at(-1).answer.yes({ messages: [message("m5", "learner"), message("m6")], left_out: 0 });
+  await idle();
+  assert.equal(b.chat.get().shown, "m4", "an answer in words takes nothing away");
+  await b.chat.settle("m4", "discarded");
+  assert.equal(b.chat.get().shown, null, "the one before does not come back by itself");
+});
+test("a card from before can be marked in place of the newest, until there is a newer one", async () => {
+  const b = bench({ load: async () => [offer("m1"), offer("m2")] });
+  await b.chat.load();
+  b.chat.present("m1");
+  assert.equal(b.chat.get().shown, "m1", "one at a time");
+  const { answer } = await b.asking();
+  assert.equal(b.chat.get().shown, "m1");
+  answer.yes({ messages: [message("m3", "learner"), offer("m4")], left_out: 0 });
+  await idle();
+  assert.equal(b.chat.get().shown, "m4");
+  b.chat.present("m1");
+  await b.chat.settle("m1", "applied");
+  assert.equal(b.chat.get().shown, "m4", "the newest still waits");
 });
 test("an answer without a change that could show marks nothing", async () => {
   const b = bench();
@@ -276,7 +292,6 @@ test("an answer without a change that could show marks nothing", async () => {
 test("a proposal is settled on the screen at once, and then in the library", async () => {
   const b = bench({ load: async () => [offer("m1"), offer("m2")], settle: async (id, state) => void b.log.push(`settle ${id} ${state}`) });
   await b.chat.load();
-  b.chat.present("m2");
   const settled = b.chat.settle("m1", "discarded");
   assert.deepEqual([b.chat.get().messages.map(({ state }) => state), b.chat.get().shown], [["discarded", "open"], "m2"]);
   await settled;
@@ -295,7 +310,7 @@ test("a proposal that the library cannot note stays as it is on the screen, and 
 test("a chat that is cleared shows nothing on the board", async () => {
   const b = bench({ load: async () => [offer("m1")] });
   await b.chat.load();
-  b.chat.present("m1");
+  assert.equal(b.chat.get().shown, "m1");
   await b.chat.clear();
   assert.deepEqual([b.chat.get().shown, b.chat.get().messages], [null, []]);
 });
@@ -328,6 +343,7 @@ test("what a question is about goes along with it, and comes back on the message
   const plain = b.chat.ask("Why?", async () => DESIGN);
   await idle();
   assert.equal(b.asked[1].question.about, null, "a board of its own has no stages");
+  assert.deepEqual(b.asked.map(({ question }) => question.explains), [false, false], "said with every question");
   b.asked[1].answer.no("No network.");
   assert.deepEqual(await plain, [], "nothing was kept");
   assert.deepEqual(await b.chat.ask(" ", async () => DESIGN), []);
@@ -365,18 +381,89 @@ test("what a button asked never gets into the box, however it ends, and what sta
   }
 });
 
-test("a stage is solved once a solution of it came whole, whatever became of that", () => {
-  const solution = (id, more = {}) => message(id, "claude", { stage: 6, aim: "solve", ...more });
-  assert.equal(solvedIn([], 6), false, "nothing was said, or the chat was cleared");
-  assert.equal(solvedIn([message("q", "learner", { stage: 6, aim: "solve" })], 6), false, "to ask is not to have");
-  for (const ended of ["stopped", "cut"]) assert.equal(solvedIn([solution("a", { ended })], 6), false, ended);
-  assert.equal(solvedIn([solution("a", { stage: 5 })], 6), false, "another stage");
-  for (const aim of ["ask", "review", "compare"]) assert.equal(solvedIn([solution("a", { aim })], 6), false, aim);
-  for (const state of ["open", "applied", "discarded", null]) assert.equal(solvedIn([solution("a", { state })], 6), true, `${state}`);
-  assert.equal(solvedIn([solution("a"), solution("b", { ended: "stopped" }), message("c")], 6), true, "a later one that was stopped takes nothing away");
-});
-test("the solution to go on from is the newest whole one", () => {
+test("the solution of a stage is the newest whole one", () => {
   const solution = (id, more = {}) => message(id, "claude", { stage: 6, aim: "solve", ...more });
   assert.equal(solutionIn([solution("a"), solution("b"), solution("c", { ended: "cut" }), solution("d", { stage: 7 })], 6)?.id, "b");
   assert.equal(solutionIn([message("a")], 6), undefined);
+});
+test("a solution waits as long as the learner has not said yes or no to its changes", () => {
+  const edits = [{ do: "write", text: "Reads", why: "" }];
+  const solution = (id, more = {}) => message(id, "claude", { stage: 6, aim: "solve", proposal: { edits, dropped: 0 }, state: "open", ...more });
+  assert.equal(waitingIn([], 6), undefined, "nothing was said, or the chat was cleared");
+  assert.equal(waitingIn([solution("a"), solution("b"), message("c")], 6)?.id, "b", "the newest");
+  assert.equal(waitingIn([solution("a"), solution("b", { state: "discarded" })], 6)?.id, "a");
+  for (const state of ["applied", "discarded"]) assert.equal(waitingIn([solution("a", { state })], 6), undefined, state);
+  assert.equal(waitingIn([solution("a", { stage: 5 })], 6), undefined, "another stage");
+  for (const aim of ["ask", "review", "compare"]) assert.equal(waitingIn([solution("a", { aim })], 6), undefined, aim);
+  assert.equal(waitingIn([solution("a", { proposal: { edits: [], dropped: 2 } })], 6), undefined, "there is nothing in it to apply");
+  assert.equal(waitingIn([solution("a", { proposal: null, state: null })], 6), undefined, "nor in one of words alone");
+});
+test("the print that goes out is of the very design that goes out", async () => {
+  const b = bench();
+  await b.chat.load();
+  const about = { stage: 6, aim: "review", another: false, print: null };
+  let design = DESIGN;
+  const later = { ...DESIGN, pieces: [] };
+  const prints = [];
+  const going = b.chat.ask("Submitted", async () => (await idle(), design), about, { isPressed: true, print: (of) => (prints.push(of), `print of ${of.pieces.length}`) });
+  design = later;
+  await idle(); await idle();
+  assert.deepEqual(prints, [later], "worked out once, when it is read");
+  assert.deepEqual(b.asked[0].question.about, { ...about, print: "print of 0" });
+  b.asked[0].answer.yes({ messages: [message("a", "learner"), message("b")], left_out: 0 });
+  await going;
+});
+test("a question with the words of a button does not come into the box when it fails, whatever it is for", async () => {
+  const b = bench();
+  await b.chat.load();
+  const going = b.chat.ask("Checked my answer", async () => { throw "No board."; }, { stage: 6, aim: "ask", another: false, print: null }, { isPressed: true });
+  await going;
+  assert.deepEqual([b.chat.get().draft, b.chat.get().notice], ["", "No board."]);
+});
+
+test("the missing connections are looked for under the newest solution on the board, and not while another waits", () => {
+  const of = (id, state, more = {}) => ({ id, role: "claude", aim: "solve", stage: 6, ended: "whole", state, proposal: { edits: [{}], dropped: 0 }, ...more });
+  assert.equal(appliedIn([of("a", "applied"), of("b", "applied"), of("c", "discarded")], 6)?.id, "b");
+  assert.equal(appliedIn([of("a", "applied"), of("b", "open")], 6), undefined);
+  assert.equal(appliedIn([of("a", "applied"), of("b", "open", { stage: 7 })], 6)?.id, "a");
+  assert.equal(appliedIn([of("a", "applied"), of("b", "open", { proposal: { edits: [], dropped: 1 } })], 6)?.id, "a", "there is nothing in it to wait for");
+});
+
+test("the small way to a solution is there only while nothing comes and none waits", () => {
+  const waits = { id: "a", role: "claude", aim: "solve", stage: 6, ended: "whole", state: "open", proposal: { edits: [{}], dropped: 0 } };
+  assert.equal(isQuiet({ asking: null, messages: [] }, 6), true);
+  assert.equal(isQuiet({ asking: { id: "q", question: "Why?", text: "" }, messages: [] }, 6), false);
+  assert.equal(isQuiet({ asking: null, messages: [waits] }, 6), false);
+  assert.equal(isQuiet({ asking: null, messages: [waits] }, 7), true);
+});
+
+test("only the press on Explain says that it is one, whatever the words are", async () => {
+  const b = bench();
+  await b.chat.load();
+  for (const explains of [undefined, false, true]) {
+    void b.chat.ask("Explain a cache", async () => DESIGN, null, { isPressed: true, explains });
+    await idle();
+    assert.equal(b.asked.at(-1).question.explains, explains === true);
+    b.asked.at(-1).answer.no("No network.");
+    await idle();
+  }
+});
+
+test("the review that is there is the newest whole one of the stage, and the comparison that of all", () => {
+  const review = (id, more = {}) => ({ ...message(id), aim: "review", stage: 6, ready: null, ...more });
+  const all = [review("r1", { ready: false }), review("r2"), review("r3", { ended: "stopped" }), review("r4", { stage: 5 }), review("c1", { aim: "compare", stage: 9 }), message("m9")];
+  assert.equal(judgedIn(all, 6, "review"), "r2");
+  assert.equal(judgedIn(all, 5, "review"), "r4");
+  assert.equal(judgedIn(all, 9, "compare"), "c1");
+  assert.deepEqual([judgedIn(all, 1, "review"), judgedIn([], 9, "compare")], [null, null], "the chat was cleared");
+});
+
+test("Explain stands on the newest proposal of a stage or of a board, and only while it is open or applied", () => {
+  const of = (id, stage, state = "open", edits = 1) => ({ ...message(id), stage, state, proposal: { edits: Array(edits).fill({ do: "remove", of: "p1" }), dropped: 0 } });
+  const on = (...messages) => messages.filter((each) => canExplain(messages, each)).map(({ id }) => id);
+  assert.deepEqual(on(of("a", 6), of("b", 6), of("c", 7), message("d")), ["b", "c"], "one for each stage, whatever was said after it");
+  assert.deepEqual(on(of("a", null), of("b", null)), ["b"], "a board of the learner's own");
+  assert.deepEqual(on(of("a", 6, "applied")), ["a"]);
+  assert.deepEqual(on(of("a", 6), of("b", 6, "discarded")), [], "Claude is given the newest one, and that is of no use any more");
+  assert.deepEqual(on(of("a", 6), of("b", 6, "open", 0)), ["a"], "one of which nothing could be read is none");
 });

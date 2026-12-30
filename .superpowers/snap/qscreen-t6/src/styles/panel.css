@@ -1,0 +1,33 @@
+/* The style panel at the side of the drawing: Excalidraw's, with BOB's own sections. As in Owl. */
+
+/* Its button stands beside Excalidraw's menu button, in the same look and as high as it. In rem as that one is, so that the two
+   keep apart with larger letters. The size is Excalidraw's `--lg-button-size`, which goes by the screen and is not known out here. */
+.canvas { --panel-button-size: 2.25rem; }
+@media screen and (min-device-width: 1921px) { .canvas { --panel-button-size: 2.5rem; } }
+.panel-button { position: absolute; z-index: 4; top: 1rem; left: calc(4rem + var(--covered-left, 0px)); width: var(--panel-button-size); height: var(--panel-button-size); padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: var(--raise); box-shadow: 0 0 0 1px var(--ring); color: var(--ink); }
+.panel-button:hover { background: var(--line); }
+.panel-button[aria-pressed="false"] { background: var(--panel); color: var(--soft); }
+.panel-button:focus-visible { outline-offset: 2px; }
+/* The phone layout has the menu elsewhere, and opens the panel with a button of its own. */
+.canvas:has(.excalidraw--mobile) .panel-button { display: none; }
+
+/* Hidden, and still laid out: Excalidraw measures the slider for the opacity as it draws it, and one that is not laid out
+   measures nothing. Moved away, because "Zoom to fit all" keeps clear of the place it has. */
+.canvas:has(> .no-panel) .selected-shape-actions { visibility: hidden !important; }
+.canvas:has(> .no-panel) .App-menu__left { transform: translateX(-200vw); }
+
+/* Each picker's colours in rows of five: Excalidraw's own first, then BOB's (src/pieces/picks.ts). Three classes, so that
+   this wins over Excalidraw's sheet, which loads later. */
+.canvas .excalidraw .color-picker__top-picks { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; row-gap: .5rem; }
+
+/* BOB's sections come first among the panel's parts, where the build puts them. "Align" shows where Excalidraw has its own,
+   before the last part of the panel, and "Shapes" at the end. */
+.canvas .panelColumn > .bob-align { order: 1; }
+.canvas .panelColumn > fieldset:has([aria-label="Group selection"]) { order: 2; }
+.canvas .panelColumn > .bob-shapes { order: 3; }
+/* Excalidraw's own "Align" moves each element by itself, and pulls a group away from what it holds. In the phone layout too. */
+.canvas .excalidraw .panelColumn > fieldset:has([aria-label="Align left"]) { display: none; }
+
+/* With something of BOB's selected only BOB's sections are for it. The slider for the opacity stays laid out, as wide as it is. */
+.canvas:has(> .over-bob) .App-menu__left .panelColumn > :not(.bob-section) { display: none; }
+.canvas:has(> .over-bob) .App-menu__left .panelColumn > label.control-label { display: block; position: absolute; top: 0; left: .75rem; right: .75rem; height: 0; overflow: hidden; visibility: hidden; }

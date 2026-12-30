@@ -43,16 +43,18 @@ export function written(id: string, label: string, elements: Elements, state: St
   });
 }
 
+/** `come` has what is new, for a selection: the parts of the pieces, and the arrows without their words. `bodies` has the body of each new piece, by its key. */
+export type Applied = { elements: Elements; come: Elements; bodies: ReadonlyMap<string, string> };
+
 /**
  * The drawing with these steps done: the new pieces, then what goes, then the connections, for which there is room by then, and
- * then what changes. The rules have not looked at it yet. `come` has what is new, for a selection: the parts of the pieces, and
- * the arrows without their words. It throws where Excalidraw finds no way for an arrow; the canvas is as it was then.
+ * then what changes. The rules have not looked at it yet. It throws where Excalidraw finds no way for an arrow; the canvas is as it
+ * was then.
  */
-export function applied(editor: Editor, all: Elements, steps: readonly Step[]): { elements: Elements; come: Elements } {
+export function applied(editor: Editor, all: Elements, steps: readonly Step[]): Applied {
   const state = editor.getAppState();
   const shown = shownOn(all, state);
   const come: Element[] = [];
-  /** The body of each new piece, by its key. */
   const bodies = new Map<string, string>();
   /** As the marks had them. */
   const ways = waysOf(steps, all, measure, hasRightAngles(state), shown);
@@ -73,10 +75,10 @@ export function applied(editor: Editor, all: Elements, steps: readonly Step[]): 
       const over = step.do === "connect" && ways.get(pairOf(step));
       if (!over) continue;
       const [from, to] = [step.from, step.to].map((id) => bodies.get(id) ?? id) as [string, string];
-      const { side, meets, at, isSquare, out } = over;
+      const { side, meets, at, isSquare, out, shares, way } = over;
       // Whatever the learner has picked for the next arrow, this one leads from the one to the other.
       const says = { strokeStyle: step.later ? "dashed" : "solid", startArrowhead: null, endArrowhead: state.currentItemEndArrowhead ?? "arrow" } as const;
-      const made = linked(editor, elements, { from, side, to, at, meets, says, isSquare, ...(out !== undefined && { out }) });
+      const made = linked(editor, elements, { from, side, to, at, meets, says, isSquare, ...(out !== undefined && { out }), ...(shares && { shares, way }) });
       if (!made) continue;
       come.push(made.arrow);
       elements = step.label ? written(made.arrow.id, step.label, made.elements, state) : made.elements;
@@ -96,5 +98,5 @@ export function applied(editor: Editor, all: Elements, steps: readonly Step[]): 
     const now = changed(bob, step.to);
     if (now) elements = elements.map((each) => (each === e ? newElementWith(e, { customData: { ...e.customData, bob: now } }) : each));
   }
-  return { elements, come };
+  return { elements, come, bodies };
 }

@@ -1,0 +1,134 @@
+/* The canvas with what BOB shows around and over it. */
+/* Where the chat lies over the canvas, or the document of an attempt at the left, the palette keeps beside it. The canvas goes on under it, so that nothing on it moves. */
+.workspace { position: absolute; inset: 0 var(--covered, 0px) 0 var(--covered-left, 0px); isolation: isolate; }
+.workspace > .canvas { left: calc(-1 * var(--covered-left, 0px)); right: calc(-1 * var(--covered, 0px)); }
+/* Excalidraw's row of tools begins right after its two buttons, and ends where the chat begins. Without this it is cut off beside the chat. */
+.workspace .excalidraw .App-menu_top { grid-template-columns: 88px minmax(0, 1fr) auto; gap: 8px; margin-left: var(--covered-left, 0px); margin-right: var(--covered, 0px); }
+/* A canvas that lies under something has less than the 730px that they need: they get smaller, or the last of them would not be reached. */
+.workspace.covered .excalidraw .App-toolbar { --lg-button-size: 30px; }
+/* Their numbers would lie on the signs. Each still says its key in its tooltip. */
+.workspace.covered .excalidraw .App-toolbar .ToolIcon__keybinding { display: none; }
+.workspace.covered .excalidraw .App-toolbar__extra-tools-trigger { padding: 5px; }
+/* Between two panels there is less still: the tools stand in two rows, and in three in the smallest window (see TIGHT
+   in canvas/floating.ts). The hint under them would lie on the style panel. */
+.workspace.covered[data-rows] .excalidraw .App-toolbar-container { grid-template-columns: minmax(0, 1fr); }
+.workspace.covered[data-rows] .excalidraw .App-toolbar { --lg-button-size: 28px; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar > .Stack_horizontal { display: flex; flex-wrap: wrap; gap: 3px; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar__divider { display: none; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar__extra-tools-trigger { padding: 4px; }
+.workspace.covered[data-rows] .excalidraw .HintViewer { display: none; }
+.workspace.covered[data-rows="3"] .excalidraw .App-toolbar { --lg-button-size: 26px; }
+.workspace.covered[data-rows="3"] .excalidraw .App-toolbar > .Stack_horizontal { gap: 1px; }
+/* Under the last row the panel of styles and the list of pieces begin. Excalidraw has the panel begin at 80px, and as high as its canvas less 166. */
+.workspace.covered[data-rows="2"] { --tools: 92px; }
+.workspace.covered[data-rows="3"] { --tools: 114px; }
+.workspace.covered[data-rows] .excalidraw .App-menu__left { margin-top: calc(var(--tools) - 80px); max-height: calc(var(--high) - 86px - var(--tools)) !important; }
+/* The windows of colours and fonts open beside that panel, and would go under the chat or below a low canvas. There they stand beside the
+   panel or over it, whole on what is seen. The list of pieces makes way for them, as for the menus (board.css). */
+.workspace:is([data-low], .covered:is([data-rows], :has(> .palette.left))) .excalidraw > [data-radix-popper-content-wrapper] { position: absolute !important; top: var(--tools, 64px) !important; left: min(calc(var(--covered-left) + 236px), calc(100% - var(--covered) - 248px)) !important; max-height: calc(100% - 64px - var(--tools, 64px)); overflow: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px var(--shade); transform: none !important; }
+.workspace:is([data-low], .covered:is([data-rows], :has(> .palette.left))) .excalidraw > [data-radix-popper-content-wrapper] > div > span:last-child { display: none; }
+.workspace:is([data-low], .covered):has(.excalidraw > [data-radix-popper-content-wrapper]) > .palette { visibility: hidden; }
+/* The heads of an arrow open under their button, in the panel itself. What is below them, 44px of the window's last row and a little room, is not theirs. */
+.workspace:is([data-low], .covered[data-rows]) .excalidraw .picker { max-height: calc(var(--radix-popper-available-height) - 52px); overflow: auto; }
+/* Beside a list at the left that panel begins 188px further on, and the window can end 452px from the left of what is seen. */
+.workspace.covered[data-rows]:has(> .palette.left) .excalidraw .picker { margin-left: min(0px, calc(var(--wide) - 460px)); }
+.workspace:is([data-low], .covered):has(.excalidraw .picker) > .palette { visibility: hidden; }
+/* Its zoom buttons, and its bar in the layout for a low window. */
+.workspace .excalidraw .App-menu_bottom { margin-left: var(--covered-left, 0px); }
+.workspace .excalidraw .App-bottom-bar { left: var(--covered-left, 0px); }
+/* And its tools in that layout. */
+.workspace .excalidraw--mobile .FixedSideContainer_side_top { left: calc(var(--covered-left, 0px) + var(--editor-container-padding)); }
+.workspace .excalidraw .App-menu__left { width: 200px; }
+/* Over the whole drawing. Presses go through it, except where something of BOB's lies. It has no level of its own, so that each
+   thing in it can have one among Excalidraw's (its tools and menus are at 4) and the palette's (5): the arrow buttons and the grips
+   go under all of them, and the bar, the name field and the question over. But what Excalidraw opens goes over those too, also
+   the board's properties, the eye dropper, and its style panel in the layout for a narrow window: meanwhile everything on the
+   canvas is under the palette, and they are under Excalidraw's. That panel stays in the page, hidden, while a piece is selected. */
+.layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.layer > * { z-index: 3; }
+.layer :is([data-over], .selection-bar, .selection-window, .name-field) { z-index: var(--asked, 6); }
+.workspace .canvas { isolation: auto; }
+.workspace .canvas:has(:is(.context-menu, .dropdown-menu, .popover, .exc-stats, .excalidraw-eye-dropper-backdrop, [data-radix-popper-content-wrapper])),
+.workspace .canvas:has(.App-mobile-menu):not(:has(> .over-bob)) { --asked: 3; isolation: isolate; }
+.layer > [data-on] { position: absolute; top: 0; left: 0; }
+.layer > [data-over] { position: absolute; top: 0; left: 0; }
+/* The ring around what an answer names: outside of it on every side, and on a line of the canvas's own colour. */
+.layer > .lit { position: absolute; top: 0; left: 0; }
+.lit::before { content: ""; position: absolute; inset: -8px; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 0 0 2px var(--canvas), inset 0 0 0 2px var(--canvas); }
+/* What Claude proposes. The marks lie over the drawing and take no press. Each says what it is by its shape and its sign, and
+   its colour only helps. The signs and the words keep their size at any zoom; the new piece has the size that it will have. */
+.layer > .step-mark { position: absolute; top: 0; left: 0; }
+.layer > .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.step-mark .sign { flex: none; box-sizing: border-box; width: 18px; height: 18px; padding: 3px; border-radius: 50%; background: var(--fill); fill: none; stroke: var(--onfill); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.step-mark.add > .sign, .step-mark.remove > .sign { position: absolute; top: -18px; right: -18px; box-shadow: 0 0 0 2px var(--canvas); }
+/* A new piece: a dashed ring around its icon and its name. */
+.step-mark.add::before { content: ""; position: absolute; inset: -9px; border: 2px dashed var(--ink); border-radius: 12px; }
+.step-mark.add img { position: absolute; top: 0; left: 50%; width: calc(48px * var(--zoom, 1)); height: calc(48px * var(--zoom, 1)); transform: translateX(-50%); }
+.step-mark.add .caption { position: absolute; top: calc(56px * var(--zoom, 1)); left: 50%; transform: translateX(-50%); font: calc(14px * var(--zoom, 1))/1.15 Helvetica, Arial, sans-serif; text-align: center; white-space: pre; }
+/* On a drawn board it is the outline, in the board's own letters. */
+.step-mark.add .sketch { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linejoin: round; }
+.step-mark.add .sketch[data-line="dashed"] { stroke-dasharray: 6 5; }
+.step-mark.add .words { position: absolute; transform: translateX(-50%); font: calc(var(--font) * var(--zoom, 1))/1.25 "Comic Shanns", cursive; text-align: center; white-space: pre; }
+/* The way of an arrow, new or going. Its box is there only to lay it over the board. */
+.step-mark .way { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.step-mark .way polyline { fill: none; vector-effect: non-scaling-stroke; }
+/* A new connection: a dashed line from thing to thing, on the way that the arrow will take, with a head that points where it ends. */
+.step-mark.connect .way polyline { stroke: var(--ink); stroke-width: 2px; stroke-dasharray: 6 4; }
+.step-mark.connect .head { position: absolute; width: 0; height: 0; }
+.step-mark.connect .head::after { content: ""; position: absolute; top: -6px; right: -1px; border: 6px solid transparent; border-left: 10px solid var(--ink); border-right-width: 0; }
+/* What is written on it, and what changes: a tag with the sign before the words. */
+.step-mark .says { position: absolute; display: flex; align-items: center; gap: 6px; width: max-content; max-width: 260px; padding: 3px 9px 3px 4px; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ink); font-size: 12px; line-height: 1.35; transform: translate(-50%, -50%); }
+.step-mark .says > .sign { width: 16px; height: 16px; }
+.step-mark .says > span { min-width: 0; overflow-wrap: anywhere; }
+/* Without words it is the sign alone. */
+.step-mark .says > :is(.sign:last-child, .sign:has(+ .this-one)) { margin: -3px -9px -3px -4px; width: 18px; height: 18px; }
+.step-mark.change .says { top: 8px; left: 0; border-radius: 4px; transform: translateX(-50%); }
+.step-mark.change .says span span { display: block; }
+/* What goes, under a tint. Of an arrow only its way: the box around that would lie over things that stay. */
+.step-mark.remove:not(.along)::before { content: ""; position: absolute; inset: -8px; border: 2px solid var(--critical); border-radius: 10px; background: var(--critical); background: color-mix(in srgb, var(--critical) 28%, transparent); }
+.step-mark.remove .sign { background: var(--critical); stroke: var(--canvas); }
+.step-mark.remove .way polyline { stroke: var(--critical); stroke-opacity: .4; stroke-width: 14px; stroke-linejoin: round; stroke-linecap: round; }
+.step-mark.remove .spot { position: absolute; }
+.step-mark.remove .spot > .sign { display: block; margin: -9px; box-shadow: 0 0 0 2px var(--canvas); }
+/* The marks of the change that the learner is on in the chat: a thicker line on each, and a tag on the first of them. */
+.step-mark.pointed.add::before { inset: -12px; border-width: 5px; }
+.step-mark.pointed.connect .way polyline { stroke-width: 6px; stroke-dasharray: 12 5; }
+.step-mark.pointed.connect .head::after { top: -10px; right: -4px; border-width: 10px 0 10px 16px; }
+.step-mark.pointed.remove:not(.along)::before { inset: -11px; border-width: 5px; }
+.step-mark.pointed.remove .way polyline { stroke-opacity: .7; stroke-width: 20px; }
+.step-mark.pointed .says { box-shadow: 0 0 0 4px var(--ink); }
+.step-mark .this-one { position: absolute; z-index: 1; bottom: calc(100% + 16px); left: 50%; width: max-content; padding: 2px 9px; border-radius: 4px; background: var(--fill); color: var(--onfill); font: 600 12px/1.35 var(--ui); white-space: nowrap; transform: translateX(-50%); }
+.step-mark .says .this-one { bottom: calc(100% + 8px); }
+.step-mark.change .says .this-one { top: calc(100% + 8px); bottom: auto; }
+/* The style panel is for shapes drawn by hand: its trash button would not ask, and its colours are not a piece's. In
+   Excalidraw's layout for a narrow or a low window the buttons are in a bar of their own. The panel opens in the same frame
+   above them, and must give back its room there, or the empty frame covers the board. */
+.canvas:has(> .over-bob) .App-toolbar-content > :is([aria-label="Edit"], [aria-label="Duplicate"], [aria-label="Delete"]) { visibility: hidden; }
+.canvas:has(> .over-bob) .App-mobile-menu { display: none; }
+
+/* The question before a group is erased with what it holds. */
+.ask-delete { width: 360px; padding: 14px; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px var(--shade); pointer-events: auto; }
+.ask-delete:focus { outline: none; }
+.ask-delete p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.ask-delete .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* The grips of a group: 10 px to see, 24 px to press. */
+.grips { container-type: size; }
+.grip { position: absolute; width: 24px; height: 24px; margin: -12px; padding: 0; border: 0; background: none; pointer-events: auto; touch-action: none; }
+.grip::before { content: ""; position: absolute; inset: 7px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--panel); }
+.grip:focus-visible { outline: none; }
+.grip:focus-visible::before { outline: 2px solid var(--ink); outline-offset: 2px; }
+.grip:is(.n, .s) { left: 50%; cursor: ns-resize; }
+.grip:is(.w, .e) { top: 50%; cursor: ew-resize; }
+.grip:is(.nw, .se) { cursor: nwse-resize; }
+.grip:is(.ne, .sw) { cursor: nesw-resize; }
+.grip:is(.n, .nw, .ne) { top: 0; }
+.grip:is(.s, .sw, .se) { top: 100%; }
+.grip:is(.w, .nw, .sw) { left: 0; }
+.grip:is(.e, .ne, .se) { left: 100%; }
+/* On a small group they would lie on each other, and nothing would be left to take hold of the group by. */
+@container (max-width: 72px) { .grip:is(.n, .s) { display: none; } }
+@container (max-height: 72px) { .grip:is(.w, .e) { display: none; } }
+@container (max-width: 48px) or (max-height: 48px) { .grip { display: none; } }
+/* The group as it will be. */
+.new-size { position: absolute; border: 1.5px dashed var(--ink); border-radius: 8px; }

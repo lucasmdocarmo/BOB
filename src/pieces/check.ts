@@ -1,6 +1,7 @@
 // Whether a board is whole, for the tests and the bench. It looks for itself and does not only ask `tidy`, which could be
 // wrong about what it leaves alone.
 import { bobOf, boxOf, isNewer, namedAfter, newerOwner, roleOf, type Bob, type Body, type El } from "./bob.ts";
+import { isOpen } from "./family.ts";
 import { together } from "./nesting.ts";
 import { arranged, isDrawn, isSized, wordsOf } from "./piece.ts";
 import { isOwn } from "./select.ts";
@@ -87,7 +88,8 @@ function misplaced(body: El, parts: readonly El[]): string[] {
   const words = wordsOf(bob).map(({ role }) => [role, partOf(role)] as const);
   // Words that are not there, or that a newer BOB wrote, have no size to go by.
   if (words.some(([, part]) => !part)) return [];
-  const layout = arranged(bob, Object.fromEntries(words));
+  const outline = partOf("outline");
+  const layout = arranged(bob, Object.fromEntries(words), !outline || isOpen(outline));
   const found = near(body.width, layout.body.width) && near(body.height, layout.body.height) && near(body.width % 2, 0) ? [] : [`${body.id} does not fit what shows`];
   const places = [[partOf(isDrawn(bob) ? "outline" : "icon"), layout.outline], [partOf("caption"), layout.name], [partOf("small"), layout.small], [partOf("kept"), layout.kept]] as const;
   for (const [part, place] of places) {

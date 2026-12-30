@@ -1,5 +1,5 @@
-import type { Board, BoardSave, BoardSummary, IconPack, PackAdded, PackIcon, SaveBoard, VersionContent, VersionSummary } from "./types.ts";
-import type { ChatMessage, ChatReply, ChatText, ClaudeStatus, ProposalState, SendChat, Settings, Tested } from "./types.ts";
+import type { Board, BoardSave, BoardSummary, IconPack, PackAdded, PackIcon, SaveBoard, VersionSummary } from "./types.ts";
+import type { ChatMessage, ChatReply, ChatText, ClaudeStatus, ProposalState, SendChat, Settings, Teaching, Tested } from "./types.ts";
 import type { Attempt, ChallengeSummary, Guide } from "./types.ts";
 
 export type Commands = {
@@ -9,7 +9,6 @@ export type Commands = {
   board: { ask: { id: string }; gives: Board };
   save_board: { ask: SaveBoard; gives: BoardSave };
   board_versions: { ask: { board_id: string }; gives: VersionSummary[] };
-  board_version: { ask: { board_id: string; version_id: string }; gives: VersionContent };
   restore_board_version: { ask: { board_id: string; version_id: string }; gives: Board };
   trash_board: { ask: { id: string }; gives: null };
   trashed_boards: { ask: null; gives: BoardSummary[] };
@@ -31,10 +30,13 @@ export type Commands = {
   send_chat: { ask: SendChat; gives: ChatReply }; // its answer comes in pieces meanwhile, as "chat-text"
   stop_chat: { ask: { request_id: string }; gives: null };
   settle_proposal: { ask: { message_id: string; state: ProposalState }; gives: null };
+  teaching: { ask: { board_id: string; stage: number }; gives: Teaching | null }; // null: `send_chat` with the aim "teach" makes some
   challenges: { ask: null; gives: ChallengeSummary[] };
   start_challenge: { ask: { id: string }; gives: BoardSummary };
   attempt: { ask: { board_id: string }; gives: Attempt | null }; // null: a board of its own
   open_stage: { ask: { board_id: string; stage: number }; gives: null };
+  mark_solved: { ask: { board_id: string; stage: number }; gives: null }; // for a solution that no message of the chat tells of
+  finish_question: { ask: { board_id: string; finished: boolean }; gives: null }; // false: takes it back
   save_answer: { ask: { board_id: string; stage: number; text: string; base_version: number }; gives: { version: number } };
   marking_guide: { ask: { board_id: string }; gives: Guide }; // when the library has another stage than 9 it says which
   write_challenge: { ask: { request_id: string; question: string }; gives: ChallengeSummary | null }; // null: `stop_chat` stopped it

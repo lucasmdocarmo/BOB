@@ -49,9 +49,9 @@ function Row({ challenge, isWritten, isLeaving, isMovedUnder, isHeld, ...on }: R
         )}
         {going ? (
           <>
-            <small className="stage">Stage {going.stage}</small>
+            <small className="stage">{going.finished ? "Finished" : `Stage ${going.stage}`}</small>
             <button type="button" className="btn" onClick={() => on.onOpen(going.board_id)}>
-              Continue {of}
+              {going.finished ? "Open" : "Continue"} {of}
             </button>
             <button type="button" className="btn quiet" title={'Starts a second attempt. The first stays in "Your boards".'} onClick={() => on.onStart(id)}>
               Start again {of}

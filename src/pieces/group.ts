@@ -1,7 +1,7 @@
 // A group as Excalidraw's elements: a rectangle, and a tag in its corner with the title inside.
 import { enclosing, type Box, type Shown, type Skeleton } from "./bob.ts";
 import { familyOf, type Family } from "./piece.ts";
-import { STYLES } from "./style.ts";
+import { LINES, STYLES } from "./style.ts";
 
 /**
  * A new group is `width` by `height`. `pad` is the room it leaves around what it is drawn around, `padTop` the room above,
@@ -63,7 +63,7 @@ export function groupSkeletons(g: {
   const place = { x: g.x, y: g.y, width: g.width, height: g.height };
   const box: Skeleton = {
     ...FLAT,
-    roughness: STYLES[g.shown ?? "icon"].roughness,
+    ...LINES[g.shown ?? "icon"],
     id: `${g.owner}-group`,
     ...place,
     strokeColor: g.line,

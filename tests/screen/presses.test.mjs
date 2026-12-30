@@ -22,12 +22,3 @@ test("the second half of a double click, and a key held down, do not confirm", (
   assert.match(button, /if \(e\.repeat && e\.key === "Enter"\) e\.preventDefault\(\);/);
 });
 
-test("an earlier version that cannot be shown cannot be made the board", () => {
-  assert.match(read("src/board/BoardScreen.tsx"), /disabled=\{busy > 0 \|\| broken\} onClick=\{\(\) => void goBack\(looking\.id\)\}/);
-});
-
-// Erasing much makes an earlier version of what was there. With the list open, it has to appear in it.
-test("the list of earlier versions is read again after every save", () => {
-  assert.match(read("src/board/BoardScreen.tsx"), /<VersionsPanel[\s\S]*?fresh=\{savedAt\}/);
-  assert.match(read("src/board/VersionsPanel.tsx"), /\}, \[boardId, fresh\]\);/);
-});

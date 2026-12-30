@@ -20,7 +20,7 @@ declare global {
   var __bobArrowType: typeof arrowType | undefined;
 }
 
-/** The board whose panel it is, for what Excalidraw draws in there. Null while the board opens, and for an earlier version. */
+/** The board whose panel it is, for what Excalidraw draws in there. Null while the board opens. */
 export const BobOfPanel = createContext<Bob | null>(null);
 
 type PressProps = { name: string; onPress: () => void; children: ReactNode };

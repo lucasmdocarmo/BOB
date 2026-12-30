@@ -3,8 +3,11 @@ import { useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { keepFocus } from "../canvas/field.ts";
 import { keepKeys } from "../canvas/scene.ts";
 import { isHeldPress } from "../chat/keys.ts";
+import { verdictWords } from "../chat/words.ts";
 import type { OpenAttempt } from "./attempt.ts";
-import { SHORT, STAGES } from "./stages.ts";
+import { STAGES } from "./stages.ts";
+import { markOf } from "./state.ts";
+import type { States } from "./states.ts";
 import "../styles/challenge.css";
 
 /**
@@ -18,11 +21,11 @@ export const Mark = ({ ready }: { ready: boolean }): ReactNode => (
 );
 
 /**
- * A button by which something goes out to Claude. It costs the learner's plan, so one press is one request: not the second half of a
+ * A button by which something goes out to Claude, or that stands beside one. It costs the learner's plan, so one press is one request: not the second half of a
  * double click, nor a key that is held. While it is off it is not disabled, for that would drop the focus of whoever pressed it with a
  * key, and the next key would be for the drawing.
  */
-export function ToClaude({ children, className = "btn", isOn, onPress, button }: { children: string; className?: string; isOn: boolean; onPress: () => void; button?: RefObject<HTMLButtonElement | null> }): ReactNode {
+export function ToClaude({ children, className = "btn", isOn, onPress, button }: { children: string; className?: string; isOn: boolean; onPress: () => void; button?: RefObject<HTMLButtonElement | null> | undefined }): ReactNode {
   return (
     <button
       ref={button}
@@ -41,22 +44,28 @@ export function ToClaude({ children, className = "btn", isOn, onPress, button }:
   );
 }
 
-/** The names are the short ones, which all fit beside each other in the smallest window. The label and the tooltip have the whole ones. */
-export function StageBar({ attempt, onOpen }: { attempt: OpenAttempt; onOpen: (stage: number) => void }): ReactNode {
+/** "6 - System Design" for each, on one line where the window has room for all nine, and else the number over the name. No name is ever cut. */
+export function StageBar({ attempt, states, onOpen }: { attempt: OpenAttempt; states: States; onOpen: (stage: number) => void }): ReactNode {
   const { attempt: at } = useSyncExternalStore(attempt.watch, attempt.get);
+  const now = useSyncExternalStore(states.watch, states.get);
   if (!at) return null;
   return (
     // A press leaves the focus where it is: on the drawing, or in the document.
     <div className="stage-bar" onKeyDown={keepKeys} onMouseDown={keepFocus}>
       <nav className="stages" aria-label="Stages">
         {STAGES.map((name, i) => {
-          const ready = at.answers[i]?.ready ?? null;
-          const label = `Stage ${i + 1}, ${name}${ready === null ? "" : ready ? ", ready" : ", not ready yet"}`;
+          const state = now[i];
+          const ready = state?.ready ?? null;
+          const says = [state ? markOf(state, at.answers[i]?.judged ?? null, at.stage === i + 1) : "", ready === null ? "" : verdictWords(ready)].filter(Boolean);
+          const label = [`Stage ${i + 1}`, name, ...says.map((each) => each.toLowerCase())].join(", ");
           return (
             <button key={name} type="button" title={label} aria-label={label} aria-current={at.stage === i + 1 ? "step" : undefined} data-ready={ready ?? undefined} onClick={() => onOpen(i + 1)}>
               <span className="number">{i + 1}</span>
+              <span className="dash"> - </span>
+              <span className="name" data-name={name}>
+                {name}
+              </span>
               {ready !== null && <Mark ready={ready} />}
-              <span className="name">{SHORT[i]}</span>
             </button>
           );
         })}

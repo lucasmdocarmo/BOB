@@ -3,7 +3,7 @@
 // app, as in challenge.ts.
 import { STAGES } from "../challenge/stages.ts";
 import { during, inApp, inTurn, until, type App } from "./challenge.ts";
-import { FIRST, NOT_SEEN, WIDE, answered, box, canAsk, coming, hold, isOff, last, notice, openEmpty, said, sent } from "./finish.ts";
+import { FIRST, NOT_SEEN, WIDE, answered, box, canAsk, change, coming, hold, last, notice, openEmpty, said, sent, why as underButtons } from "./finish.ts";
 import { wait } from "./hand.ts";
 import type { Scenario } from "./scenarios.ts";
 
@@ -79,6 +79,7 @@ const stopped =
       check(`${at}: a press on "Stop" that comes too late is on ${late}: ${sent(app)} request, "${box(app).value}"`, sent(app) === 1 && !coming(app) && box(app).value === "and what if" && late === 'select "Model"' && said(app).length === 2);
 
       // Two slow presses on the "Stop" of a review.
+      await change(app);
       await app.press(finish(app));
       await until("first words", () => coming(app)?.querySelector(".answer"));
       await pressAt(app, middle(row(app, "Stop")));
@@ -116,6 +117,7 @@ const byKey: Scenario = async ({ check }) => {
     await answered(app);
     for (const words of ["Model", "Effort", "Clear Chat", "Send"]) {
       const on = [...pickers(app), row(app, "Clear Chat"), row(app, "Send")].find((each) => names([each]) === words)!;
+      await change(app);
       on.focus();
       const had = app.focused() === on;
       await app.press(finish(app));
@@ -125,6 +127,7 @@ const byKey: Scenario = async ({ check }) => {
       await answered(app);
       check(`and stays there when that ends: ${names([app.focused()!])}`, app.focused() === box(app));
     }
+    await change(app);
     const before = sent(app);
     await app.press(finish(app));
     await until("first words", () => coming(app)?.querySelector(".answer"));
@@ -226,15 +229,15 @@ const ofNothing: Scenario = async ({ check }) => {
   await during(check, app, async () => {
     const b = await openEmpty(app);
     await canAsk(app);
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     const isRefused = async (why: string) => {
       const before = sent(app);
       await app.press(compare(app));
       await wait(200);
-      return notice(app) === why && !coming(app) && sent(app) === before;
+      return underButtons(app) === why && notice(app) === "" && !coming(app) && sent(app) === before;
     };
     const first = await isRefused(FIRST);
-    check(`nothing written and nothing drawn: nothing goes out, and the chat says why: "${notice(app)}"`, first);
+    check(`nothing written and nothing drawn: nothing goes out, and that is said under the buttons: "${underButtons(app)}"`, first);
     await app.press(app.field()!);
     await app.type("  \n ");
     check("blanks are no words", await isRefused(FIRST));
@@ -243,22 +246,22 @@ const ofNothing: Scenario = async ({ check }) => {
     await b.hand.drag([420, 300], [560, 420]);
     await b.hand.quiet();
     const drawn = await isRefused(NOT_SEEN);
-    check(`a drawing that Claude cannot see: "${notice(app)}"`, drawn);
+    check(`a drawing that Claude cannot see: "${underButtons(app)}"`, drawn);
 
     // A word in any stage is enough, and so is a drawing with a name.
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
     await app.press(app.field()!);
     await app.type("40 a second");
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     let before = sent(app);
     await app.press(compare(app));
     await until("request", () => sent(app) > before);
     check(`words in another stage are enough: ${JSON.stringify(last(app).about)}`, last(app).about?.aim === "compare" && notice(app) === "");
     await answered(app);
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
     app.page().document.execCommand("selectAll");
     app.page().document.execCommand("delete");
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     check("without them it says so again", await isRefused(NOT_SEEN));
     app.find(".excalidraw-container")!.focus();
     await b.hand.key("t");
@@ -290,7 +293,7 @@ const looks: Scenario = async ({ check }) => {
       },
     }));
     await during(check, app, async () => {
-      for (const [words, button] of [["Submit Answer", finish], ["Compare with a strong answer", compare], ["Solve This Stage", solve]] as const) {
+      for (const [words, button] of [["Solve This Stage", solve], ["Submit Answer", finish], ["Compare with a strong answer", compare]] as const) {
         held = new Promise((done) => (go = done));
         isTold = false;
         await app.start();
@@ -298,7 +301,6 @@ const looks: Scenario = async ({ check }) => {
         await app.press(app.field()!);
         await app.type("The feed of a writer");
         const before = sent(app);
-        check(`"${words}" is on while BOB looks for Claude`, !isOff(button(app)));
         await app.press(button(app));
         await app.press(button(app));
         await wait(200);
@@ -306,7 +308,11 @@ const looks: Scenario = async ({ check }) => {
         const guess = app.find(".guess");
         // With the note about credits still to be read there is no guess yet either.
         const isGuessing = words === "Solve This Stage" && !ask.includes("noted=0");
-        check(isGuessing ? "the guess can be written meanwhile" : "and no more than that", isGuessing ? app.focused() === guess?.querySelector("textarea") && isOff(app.button("Skip the guess", ".guess")) : guess === null);
+        check(isGuessing ? "the guess can be written meanwhile" : "and no more than that", isGuessing ? app.focused() === guess?.querySelector("textarea") : guess === null);
+        if (isGuessing) {
+          await app.press(app.button("Show me the Answer", ".guess"));
+          check(`and does not go out yet, as the box says: "${guess!.querySelector(".why-not")!.textContent}"`, sent(app) === before && app.find(".guess") === guess && guess!.querySelector(".why-not")!.textContent === LOOKS);
+        }
         go();
         held = null;
         await until("answer about Claude", () => isTold);
@@ -315,7 +321,7 @@ const looks: Scenario = async ({ check }) => {
           check(`${ask}: once it is known why Claude cannot be asked, that stands there alone: "${notice(app)}"`, notice(app) === "" && app.find(".chat")!.textContent!.includes(why));
           continue;
         }
-        await app.press(guess ? app.button("Skip the guess", ".guess") : button(app));
+        await app.press(guess ? app.button("Show me the Answer", ".guess") : button(app));
         await until("request", () => sent(app) > before);
         check(`"${words}" pressed again goes out, once: ${sent(app) - before}, "${notice(app)}"`, sent(app) === before + 1 && notice(app) === "");
         await answered(app);

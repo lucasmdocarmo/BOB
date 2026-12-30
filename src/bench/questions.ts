@@ -4,12 +4,13 @@
 // `save=fails` lets `save_answer` fail until `window.benchApp.mend()`.
 // "half" in the text of an own question gives half a question, which is not kept.
 import type { Commands } from "../api/commands.ts";
-import type { Attempt, BoardSummary, ChallengeSummary, Guide } from "../api/types.ts";
+import type { Answer, Attempt, BoardSummary, ChallengeSummary, Guide } from "../api/types.ts";
 import { STAGES } from "../challenge/stages.ts";
 
 type Question = Pick<Attempt, "title" | "difficulty" | "brief" | "questions"> & { id: string; own: boolean; guide: Guide };
 type Kept = BoardSummary & { scene: string };
-type At = { question: Question; stage: number; answers: Attempt["answers"]; worked: number };
+type At = { question: Question; stage: number; answers: Answer[]; finished_at: number | null; compared: string | null; worked: number };
+const EMPTY: Answer = { text: "", version: 0, ready: null, solved: false, judged: null };
 
 /** A question whose guide says in each point what it is about. */
 function question(id: string, title: string, difficulty: Question["difficulty"], brief: string, questions: string[], dives: string[]): Question {
@@ -113,8 +114,8 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
     const asked = questions.find((q) => q.id === id);
     if (!asked) throw noChallenge;
     const board = add(asked.title);
-    Object.assign(board, { version: 0, attempt: { title: asked.title, stage: 1 } });
-    attempts.set(board, { question: asked, stage: 1, answers: STAGES.map(() => ({ text: "", version: 0, ready: null })), worked: ++work });
+    Object.assign(board, { version: 0, attempt: { title: asked.title, stage: 1, finished: false } });
+    attempts.set(board, { question: asked, stage: 1, answers: STAGES.map(() => EMPTY), finished_at: null, compared: null, worked: ++work });
     return board;
   }
 
@@ -124,14 +125,14 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
     for (const [board, at] of attempts) {
       if (at.question.id === id && board.deleted_at === null && boards.includes(board) && (!last || at.worked > last[1].worked)) last = [board, at];
     }
-    return last && { board_id: last[0].id, stage: last[1].stage };
+    return last && { board_id: last[0].id, stage: last[1].stage, finished: last[1].finished_at !== null };
   }
 
   function open(board_id: string, stage: number): void {
     const at = there(board_id);
     Object.assign(at, { stage, worked: ++work });
     const board = boards.find((b) => b.id === board_id)!;
-    board.attempt = { title: at.question.title, stage };
+    board.attempt = { title: at.question.title, stage, finished: at.finished_at !== null };
   }
 
   const from = Number(query.get("attempt"));
@@ -139,7 +140,7 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
     const board = start("news-feed");
     const at = attempts.get(board)!;
     // Words in the written stages before this one.
-    WRITTEN.slice(0, from - 1).forEach((text, i) => (at.answers[i] = { text, version: 1, ready: null }));
+    WRITTEN.slice(0, from - 1).forEach((text, i) => (at.answers[i] = { ...EMPTY, text, version: 1 }));
     open(board.id, from);
   }
 
@@ -167,19 +168,28 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
   const listed = ({ id, title, difficulty, brief, own }: Question): ChallengeSummary => ({ id, title, difficulty, brief, own, going: going(id) });
 
   /** What an attempt has of a stage, for a question about it. */
-  function answerOf(board_id: string, stage: number): Attempt["answers"][number] {
+  function answerOf(board_id: string, stage: number): Answer {
     const at = there(board_id);
     checkStage(stage);
     return at.answers[stage - 1]!;
   }
 
-  /** Keeps what a review said of a stage. */
-  function judged(board_id: string, stage: number, ready: boolean): void {
-    const at = there(board_id);
-    at.answers[stage - 1] = { ...answerOf(board_id, stage), ready };
+  /** Keeps what a review said of a stage, with the print of what it was about. */
+  function judged(board_id: string, stage: number, ready: boolean | null, print: string | null): void {
+    there(board_id).answers[stage - 1] = { ...answerOf(board_id, stage), ready, judged: print };
   }
 
-  type Name = "challenges" | "start_challenge" | "attempt" | "open_stage" | "save_answer" | "marking_guide" | "remove_challenge";
+  /** The learner has a solution of BOB's for the stage. */
+  function solved(board_id: string, stage: number): void {
+    there(board_id).answers[stage - 1] = { ...answerOf(board_id, stage), solved: true };
+  }
+
+  /** Keeps the print of what a whole comparison was about. */
+  function compared(board_id: string, print: string | null): void {
+    there(board_id).compared = print;
+  }
+
+  type Name = "challenges" | "start_challenge" | "attempt" | "open_stage" | "mark_solved" | "finish_question" | "save_answer" | "marking_guide" | "remove_challenge";
   const commands: { [K in Name]: (ask: Commands[K]["ask"]) => Commands[K]["gives"] } = {
     challenges: () => questions.map(listed),
     start_challenge: ({ id }) => {
@@ -191,11 +201,21 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
       if (!at) return null;
       const { title, difficulty, brief, questions: opening } = at.question;
       // A copy, as over the wire: the screens hold what this library gave them.
-      return structuredClone({ board_id, question: at.question.id, title, difficulty, brief, questions: opening, stage: at.stage, answers: at.answers });
+      return structuredClone({ board_id, question: at.question.id, title, difficulty, brief, questions: opening, stage: at.stage, answers: at.answers, finished_at: at.finished_at, compared: at.compared });
     },
     open_stage: ({ board_id, stage }) => {
       checkStage(stage);
       open(board_id, stage);
+      return null;
+    },
+    mark_solved: ({ board_id, stage }) => {
+      solved(board_id, stage);
+      return null;
+    },
+    finish_question: ({ board_id, finished }) => {
+      const at = there(board_id);
+      at.finished_at = finished ? nowSeconds() : null;
+      open(board_id, at.stage);
       return null;
     },
     save_answer: ({ board_id, stage, text, base_version }) => {
@@ -228,5 +248,5 @@ export function pretendQuestions(query: URLSearchParams, boards: Kept[], add: (t
     if (at) Object.assign(at, { worked: ++work });
     board.updated_at = nowSeconds();
   };
-  return { commands, drawn, wanted, written, answerOf, judged };
+  return { commands, drawn, wanted, written, answerOf, judged, solved, compared };
 }

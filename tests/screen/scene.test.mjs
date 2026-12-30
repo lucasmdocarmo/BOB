@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { forDrawing, inTextField, keepKeys, onControl, onLayer, onQuestion, ownFiles, picturesInUse, storedLook } from "../../src/canvas/scene.ts";
+import { forDrawing, inTextField, keepKeys, onControl, onQuestion, ownFiles, picturesInUse, storedLook } from "../../src/canvas/scene.ts";
 
 test("only pictures still on the board are kept", () => {
   const file = (id) => ({ id, mimeType: "image/png", dataURL: `data:image/png;base64,${id}` });
@@ -101,13 +101,5 @@ test("a question is where the focus is, on it or on a button of it", () => {
     const question = '[role="alertdialog"]';
     for (const at of [new Element(question, ".layer", "body"), new Element("button", question, "body")]) assert.equal(onQuestion(at), true);
     for (const other of [new Element("button", ".bar", "body"), new Element("button", '[role="dialog"]', "body"), body, null]) assert.equal(onQuestion(other), false);
-  });
-});
-
-test("Escape is for what lies over the drawing when the focus is there", () => {
-  onPage((Element, body) => {
-    // A row of a window, a button of the bar, a button of the question.
-    assert.equal(onLayer(new Element("button", ".selection-window", ".layer", ".canvas", "body")), true);
-    for (const other of [new Element("canvas", ".excalidraw", ".canvas", "body"), new Element("button", ".palette", "body"), body, null]) assert.equal(onLayer(other), false);
   });
 });

@@ -73,28 +73,41 @@ function resized(steps: readonly Step[], all: readonly El[], measure: Measure): 
 /** What stands for a connection among the steps: the ids of both its ends. */
 export const pairOf = ({ from, to }: Pick<Connect, "from" | "to">): string => `${from} ${to}`;
 
+/** What a mark and the step that it stands for have in common. */
+export const keyOf = ({ do: what, id }: Pick<Mark, "do" | "id">): string => `${what} ${id}`;
+const markOf = (step: Step): string => keyOf({ do: step.do, id: step.do === "add" ? step.key : step.do === "connect" ? pairOf(step) : step.element });
+/** The marks of the changes at these places in the proposal. */
+export function marksAt({ steps, marks }: { steps: readonly Step[]; marks: readonly Mark[] }, places: readonly number[]): Mark[] {
+  const own = new Set(steps.filter(({ by, also = [] }) => [by, ...also].some((place) => places.includes(place))).map(markOf));
+  return marks.filter((mark) => own.has(keyOf(mark)));
+}
+
+/** The board with the new pieces on it, without what the steps take away, and in its new sizes. The words on arrows are in its own letters: `measure`. */
+export function boardOf(steps: readonly Step[], all: readonly El[], measured: Measure, empty: Shown, come: ReadonlyMap<string, El> = bodiesOf(steps, measured, styleOf(all, empty))): { board: El[]; measure: Measure } {
+  const { fontFamily } = STYLES[styleOf(all, empty)];
+  const measure: Measure = (words, font, family = fontFamily) => measured(words, font, family);
+  const gone = goingWith(steps.flatMap((step) => (step.do === "remove" ? [step.element] : [])), all);
+  return { board: [...resized(steps, all.filter((e) => !e.isDeleted && !gone.has(e.id)), measure), ...come.values()], measure };
+}
+
 /**
  * How the arrows of the new connections go, by their `pairOf`: worked out one after the other, so that they keep clear of each
  * other too. Both the marks and the arrows go by this, and so the arrows come where the marks were. What the steps take away is
- * not in their way, and what they change has its new size. `isSquare` is whether the pen draws right angles.
+ * not in their way, and what they change has its new size. `isSquare` is whether the pen draws right angles. A way that was chosen
+ * before, with all the others, stays.
  */
-export function waysOf(steps: readonly Step[], all: readonly El[], measured: Measure, isSquare = true, empty: Shown = "icon", come = bodiesOf(steps, measured, styleOf(all, empty))): Map<string, Over> {
-  // The words on the arrows are in the letters of the board.
-  const { fontFamily } = STYLES[styleOf(all, empty)];
-  const measure: Measure = (words, font, family = fontFamily) => measured(words, font, family);
+export function waysOf(steps: readonly Step[], all: readonly El[], measured: Measure, isSquare = true, empty: Shown = "icon", come?: ReadonlyMap<string, El>): Map<string, Over> {
   const found = new Map<string, Over>();
   const wanted = steps.filter((step) => step.do === "connect");
   if (wanted.length === 0) return found;
-  const gone = goingWith(steps.flatMap((step) => (step.do === "remove" ? [step.element] : [])), all);
-  /** The board with the new pieces on it, and the arrows and their words so far as an arrow goes by them. */
-  const board = [...resized(steps, all.filter((e) => !e.isDeleted && !gone.has(e.id)), measure), ...come.values()];
+  const { board, measure } = boardOf(steps, all, measured, empty, come);
   const things = thingsOn(board);
   const thingOf = (id: string): Thing | undefined => things.find(({ parts, holds }) => holds.length > 0 && parts.some((part) => part.id === id));
   for (const step of wanted) {
     const [one, other] = [thingOf(step.from), thingOf(step.to)];
     if (!one || !other) continue;
     const id = pairOf(step);
-    const next = over(one, other, things, board, step.label, measure, isSquare);
+    const next = step.over ?? over(one, other, things, board, step.label, measure, isSquare);
     found.set(id, next);
     // An arrow without right angles has no place of its own on what holds it.
     const held = ({ id: elementId, fixedPoint }: Port) => ({ elementId, ...(next.isSquare && { fixedPoint }) });

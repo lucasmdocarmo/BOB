@@ -1,0 +1,201 @@
+{
+  "title": "URL shortener",
+  "difficulty": "medium",
+  "brief": "Design a service that makes short links. Somebody gives it a long web address, and gets a short link back. The link ends with a short code, such as \"abc\". The service makes this code, and people cannot choose it. Whoever opens the short link is sent on to the long address, which is called a redirect. People make 100 million new links a month. In the same month, short links are clicked 10 billion times. That is 100 clicks for each new link. A link works for 5 years. 99 of 100 visitors have to be redirected within 100 ms, which is a tenth of a second. We also want to know how often each link was clicked.",
+  "stages": [
+    {
+      "question": "Make a list of what people can do with the service. Then write how well each must work, with numbers. A link may be printed on a poster: write what must stay the same for its 5 years. Also write what you leave out. Enough: 3 actions, 3 targets with a number, 2 that stay the same, 2 left out.",
+      "covers": [
+        "Names the two main things: make a short link, and redirect whoever opens it to the long address. A third is smaller: show how often a link was clicked.",
+        "A short link leads to the same address for all of its 5 years. Its code is never given to another address, because nobody can correct a printed link.",
+        "Says what a visitor sees when a link has ended or never existed: a clear page that says so. Both happen every day.",
+        "Opening a link matters more than making one. When something breaks, old links must still work, even if nobody can make new ones.",
+        "Gives numbers for this. For example, opening works 99.99% of the time, which allows about 4 minutes of failure a month. Making works 99.9%, which allows about 43 minutes.",
+        "Makes \"within 100 ms\" measurable: at our servers, or at the visitor. Light in a cable needs about 100 ms to a place 10,000 km away and back.",
+        "Asks how exact and how new the number of clicks must be. For statistics, a minute late and a few clicks wrong is fine. If somebody is paid for each click, it is not.",
+        "Says what is left out, such as changing the address later. Thinks of harmful links: there must be a way to block one, even if it comes later."
+      ],
+      "mistakes": [
+        "Lets people choose their own code for a link, although the brief leaves this out.",
+        "Writes \"fast\" and \"always available\" without a number. Then nobody can check later whether the design does it.",
+        "Treats making and opening a link as equally important. When something breaks, the design may then protect the wrong one.",
+        "Lists parts such as a cache or a database. This stage says what must be true. How it is done comes in stage 6.",
+        "Does not ask how exact the count of clicks must be. Counting is the only thing here that writes something on every click."
+      ]
+    },
+    {
+      "question": "Make rough sums with round numbers. Work out links a second and clicks a second. How much data are 5 years of links, and of clicks? How long must a code be, so that some are left after 5 years? Choose missing numbers. Form: \"30 guests x 2 cups = 60 cups, so 2 boxes.\" Enough: 5 sums with a \"so\".",
+      "covers": [
+        "A month has about 2.6 million seconds. So 100 million new links a month are about 40 a second, and 10 billion clicks are about 4,000 a second.",
+        "Adds an assumed factor for the busiest time. With three times the average, there are about 120 new links and 12,000 clicks a second. Another factor is fine when it is named.",
+        "100 million links a month for 60 months are 6 billion links. After 5 years as many links end as are made, so this number then stays the same.",
+        "At about 500 bytes for a link, 6 billion links are 3 TB, or 9 TB with three copies. Size alone does not force us to divide the links over many machines.",
+        "There are 62 characters (a to z, A to Z, 0 to 9). 5 of them give about 900 million codes, gone in 9 months. 6 give about 57 billion, enough for about 47 years.",
+        "Each click as a record of 100 bytes makes 1 TB a month, and 60 TB in 5 years. So add the clicks up, or keep single records only for a short time.",
+        "A cache is a quick copy in memory. A day's 330 million clicks reach at most as many links. If a fifth of them is enough, 500 bytes each make about 33 GB.",
+        "4,000 answers a second of about 500 bytes are 2 MB a second, which is little. So the time of one click is the hard part, and not the amount of data."
+      ],
+      "mistakes": [
+        "Takes a month for a day. 100 million links a day would be about 1,200 a second, 30 times too much.",
+        "Uses the average for the busiest time. A design for 4,000 clicks a second then fails at the busiest time of the day.",
+        "Works out numbers and draws no conclusion from them. Each number should decide something, such as the length of the code.",
+        "Calculates to the last digit. 38.58 and 40 lead to the same design, and the input was only a guess.",
+        "Counts the links of one month or one year, and forgets that all of them are kept for 5 years."
+      ]
+    },
+    {
+      "question": "Make a list of the things that the service must remember (entities). Write the id and the fields of each. The id tells it from all others, and the fields say what is known about it. Write how the things belong together, and what must be unique. Enough: 2 to 4 things.",
+      "covers": [
+        "The main thing is the link. Its short code identifies it, because a click brings nothing else.",
+        "Four facts are enough to send a visitor on: the code, the long address, the end date, and whether the link is blocked.",
+        "A link also keeps when it was made, and by whom. Without an owner, nobody can say who may see its clicks, or who made a harmful link.",
+        "Clicks are kept apart from the link, for example as code, day and number. The link hardly changes, but its number of clicks changes all the time.",
+        "One link has a number of clicks for each day. One person can have many links. Each link has one long address.",
+        "A code is used only once, also after its link has ended. So the service remembers old codes, or makes codes in a way that never repeats one.",
+        "The same long address may come twice. A new code each time gives each person their own count. One shared code saves space, but mixes the counts. Both are right with a reason."
+      ],
+      "mistakes": [
+        "Keeps the number of clicks inside the link. With a popular link, thousands of requests then want to change the same record in the same second.",
+        "Uses the long address to identify a link. A click brings only the short code, so each click would search through all links.",
+        "Forgets to keep when a link ends, or that it was blocked. Then nobody can tell which links may still be opened.",
+        "Plans things that no requirement asks for, such as folders for links."
+      ]
+    },
+    {
+      "question": "Make a list of the calls. A call is one request from outside, such as \"show my profile\". For each, write who sends it, what it carries, and what comes back. Also write the answer when something cannot be done. Enough: 3 or 4 calls with their answers.",
+      "covers": [
+        "Three calls are enough: make a link, open a link, and read the clicks of a link. Opening is the short link itself, so its path is only the code.",
+        "Opening a link answers with a redirect. This is a short answer that tells the browser to go to another address.",
+        "Status 302 or 307 fits. By default, the browser then asks us again at each click. So every click can be counted, and a blocked link stops for everybody.",
+        "Status 301 means \"moved for good\". A browser may keep it and not ask again, so such clicks are not counted. With the header Cache-Control: no-store, it is right too.",
+        "An unknown code gets status 404. A link that has ended gets 410 or 404. In both cases a page says in words what happened.",
+        "Checks the long address: a real web address, at most about 2,000 characters, and not one of our own short links. A chain of short links makes visitors wait at each one.",
+        "The call to make a link says who makes it, by signing in or at least by the caller's network address. Without this, there can be no owner and no limit.",
+        "Says what happens when the call to make a link is sent again after a lost answer. A second link does little harm. A number sent along can prevent it."
+      ],
+      "mistakes": [
+        "Answers with a plain 301, and also promises to count each click. A browser that has kept the answer opens the page without asking us.",
+        "Lets anybody read the clicks of any link, and does not say that this is wanted.",
+        "Has no answer for a code that does not exist. This happens every day, for example after a typing mistake."
+      ]
+    },
+    {
+      "question": "Draw two rows of steps: somebody makes a link, and a visitor opens it. Number them. Write at each step what is read, what is written, and who waits: a person, or nobody. Show no parts yet, such as servers or databases. Let nothing go wrong. Enough: 3 to 5 steps in each row.",
+      "covers": [
+        "Making a link: check the address, get a code, store both, and only then answer. If the answer came first, a poster could show a link that does not exist.",
+        "Opening a link: read the link by its code, check its end and whether it is blocked, and send the visitor on.",
+        "The click is counted beside this or after it. The visitor does not wait for the count.",
+        "Says who waits. The maker waits until the link is stored. The visitor waits for one read, and for the way through the network.",
+        "Follows the count to its end. Each click leaves a note, and the notes are added up later, for example once a minute. So the number is a little late."
+      ],
+      "mistakes": [
+        "Writes the count before the visitor is sent on. Then every visitor waits for that write. When it fails, no link works.",
+        "Answers with the new link before it is stored. If the server stops in between, somebody prints a link that does not exist.",
+        "Follows only how a link is made. Opening comes 100 times as often, and it is what has to be fast.",
+        "Names steps without saying what is read and what is written. Then nobody can see what takes time."
+      ]
+    },
+    {
+      "question": "Draw the parts that do these steps, with arrows between them. Write on each arrow what goes along it. Write which kind of database you take, and why. Mark weak places with \"later\", because stages 7 and 8 repair them. Enough: 3 to 6 parts, 1 reason, 2 weak places.",
+      "covers": [
+        "The way of a click is complete: from the visitor to the service and its data, and back with the long address. The arrows say what goes along them.",
+        "The way of a new link is complete: service, database, answer. The drawing says where the code comes from.",
+        "The count has its own way. The service puts a note for each click in a queue, a line where messages wait. A worker adds the notes up and stores the sums.",
+        "Other ways to count are right too, if no visitor waits and the price is named. For example, each server counts for itself, and loses the last minute when it stops.",
+        "Chooses the database by its question: one record by one key. A relational one (SQL) can do this for 3 TB and 120 new links a second. Dividing it later is work.",
+        "A key-value database fits too, and many divide their data by themselves. The price: another question, such as all links of one person, needs a second table or index.",
+        "Says what answers 12,000 reads a second: copies of the database, or a cache, which is a quick copy in memory. Either is right when the reason is said.",
+        "Making and opening can be one service or two. One is simpler to build. With two, a mistake in making links does not stop the clicks. The answer says which, and why."
+      ],
+      "mistakes": [
+        "Puts a queue between the visitor and the redirect. The visitor waits for this very answer, so doing it later helps nobody.",
+        "Splits this small system into many services. Each one adds a call, a delay, and something that can fail.",
+        "Chooses a database by its name, such as \"NoSQL because it is fast\", and not by the question it has to answer.",
+        "Shows boxes without saying what goes between them. Then nobody can follow a click from start to end."
+      ]
+    },
+    {
+      "question": "Write beside your drawing what a visitor still gets when a part stops. Write how people could misuse the service, and what prevents it. Then write what reaches its limit first with ten times the links and clicks, and what you do. Enough: 3 parts that stop, 2 dangers, 1 limit, each with its repair.",
+      "covers": [
+        "Several equal servers stand behind a load balancer, which gives each request to one that works. They keep no links that only they know, so any of them may stop.",
+        "The main database stops. Its copies go on answering clicks, but no links are made until one takes over. A new link is on two machines before the answer, so none is lost.",
+        "A cache stops at the busiest time, and 12,000 clicks a second reach the database. Something must hold: a cache on several machines, enough copies, or a limit on waiting requests.",
+        "The queue for clicks stops, but links go on working. Notes wait in memory for a while and are then lost. This is fine, unless money depends on the count.",
+        "A worker can stop after it stored a sum and before it told the queue. The same notes then count twice. Accept this, or save sum and place in the queue together.",
+        "Limits how many links one person can make, and can block a harmful link. A short link hides where it leads, so strangers use it to send people to bad pages.",
+        "At ten times the load, there are 400 new links and 40,000 clicks a second on average, and 120,000 clicks at the busiest time. After 5 years, 60 billion links need codes of 7 characters.",
+        "Then divides the links by a number worked out from the code (a hash). A click goes to one part, and new links spread evenly. By date, all new links would go to one."
+      ],
+      "mistakes": [
+        "Answers each failure with \"we add more servers\", and does not say which part reaches its limit first, or how its data is divided.",
+        "Thinks only of machines that are off. A database that answers after 10 seconds can be worse, because all servers wait for it. Each call needs a time limit.",
+        "Lets every server repeat a failed call at once and without end. This keeps a weak database down.",
+        "Draws a second copy of everything, and never says who notices a failure, who takes over, and how long that takes."
+      ]
+    },
+    {
+      "question": "Take the hardest weak place from stage 6, or two. Say why it is hard, with a number such as 100 ms. Write step by step what goes wrong. Compare at least two ways to repair it, and their costs. Choose one, and change your drawing. Enough: 1 or 2 places, 2 ways and 1 choice for each.",
+      "covers": [
+        "Chooses a part that is hard here, and says why. A code given twice breaks a link for good. Opening must stay under 100 ms. Counting brings the most data.",
+        "Compares at least two ways, each with its price, and then decides. A way without a price was not looked at closely.",
+        "Lets the numbers decide. 120 new links a second are few, so a check for each is cheap. Clicks are 100 times as many, so most of the work goes into them.",
+        "For codes: follows two servers that make a link at the same moment. Shows the one place where the second is refused, or gets another code.",
+        "For opening: follows a link that is in the cache, one that is only in the database, and one that does not exist. Programs that try codes cause many of the last kind.",
+        "For opening, adds up the time. Inside one data centre, a cache answers in about 1 ms, and a database in a few. Most of the time is the way to the visitor."
+      ],
+      "mistakes": [
+        "Says that a hash, a value worked out from the address, is never the same for two addresses. Cut to 7 characters it can be, so it has to be checked.",
+        "Asks \"is this code free?\", and stores the link in a second step. In between, another server can take the same code.",
+        "Takes a lock over all servers for each new code. A rule in the database that each code is there only once does the same, and less can fail.",
+        "Goes deep into an easy part, such as the load balancer, and leaves the hard ones as one line.",
+        "Takes the first idea, and names no other. Then nobody knows when this choice would be the wrong one."
+      ]
+    },
+    {
+      "question": "You need no questions here: sum up your design, as for an interviewer. Then name two choices, and what you gave up for each. Check the numbers of the brief. Name the weakest place, and what you would watch and test first. Enough: 5 sentences, then 2 choices, 1 weak place, 1 thing to watch, 1 test.",
+      "covers": [
+        "Tells the design in a few sentences: how a link is made, what happens on a click, and where clicks are counted.",
+        "Names the two or three choices that mattered most, each with the other way and the reason against it. For example: the kind of redirect, how codes are made, counting later.",
+        "Says what the design gives up. For example, the count is about a minute late and can be a little wrong. In return, no visitor waits for it.",
+        "Checks each promise of the brief: 100 ms for 99 of 100, 5 years, 100 million links a month, clicks counted. Names what is not proved yet.",
+        "Names the weakest place and the next step, for example a test of the busiest time with an empty cache.",
+        "Says at which number the design must change. For example, 57 billion links use up all codes of 6 characters.",
+        "Says what to watch: the slowest 1 in 100 redirects, how late the count is, and how many unknown codes are asked for."
+      ],
+      "mistakes": [
+        "Lists the boxes once more, and not the reasons for them.",
+        "Says that the design has no weak place. Every design has one, and it is better to know it.",
+        "Adds a new part at the end that is neither in the drawing nor in the numbers.",
+        "Praises a choice without its price, such as \"the cache makes it fast\". The answer does not say what happens when the cache is empty or wrong."
+      ]
+    }
+  ],
+  "deep_dives": [
+    {
+      "title": "How a short code is made without two being the same",
+      "covers": [
+        "A running number, written with 62 characters, never repeats a code. The price: one place gives out the numbers, and new links need it.",
+        "Servers can take 1,000 numbers at a time. Then that place is asked only about every 25 seconds, and servers go on for a while when it stops. Lost numbers do no harm.",
+        "A random code of 7 characters needs no such place, but it may be taken. With 6 billion codes in use, this happens about 1 time in 600. With 6 characters, 1 in 9.",
+        "A hash is a value worked out from the long address. The same address gives the same code, and two addresses can too. So add something, such as the person, and check each code.",
+        "The database decides last. \"Store this code only if it is not there\" is one step, also for two servers at the same moment. The second is refused, and tries another code.",
+        "A code stays taken after its link has ended. With random codes or a hash, old codes must stay stored. Otherwise an old poster leads to a stranger's page.",
+        "Running numbers can be guessed, so people can open the next links. Random codes are better, but with 6 billion links 1 blind guess in 600 still hits. A code is no password.",
+        "Chooses the length with a reason. After 5 years, about a tenth of the codes with 6 characters are used. 7 leave room for ten times the load, but make the link longer."
+      ]
+    },
+    {
+      "title": "How reads are kept fast",
+      "covers": [
+        "The cache, a quick copy in memory, is asked first. If the link is not there, the server reads the database and puts the link into the cache.",
+        "Says how much the cache must catch. If it answers 90 of 100 clicks, the database gets about 1,200 a second, and not 12,000. The 90 is an assumption until it is measured.",
+        "A link in the cache can be out of date. So its end date is checked at each click, a block deletes it there, and each entry ends after some time.",
+        "One popular link sends all its clicks to one cache server. Each redirect server can keep such links itself for some seconds. The price: a blocked link works that much longer.",
+        "When a popular link drops out of the cache, many requests ask the database at the same moment. It is better when one request reads it, and the others wait for that answer.",
+        "Unknown codes are never in the cache. Keeping \"not there\" for a short time helps when a code comes again. When the codes are always new, a limit for each caller helps.",
+        "Copies of the database can be a moment late, so a new link may be missing there. Ask the main database before saying \"not there\", or put new links into the cache at once.",
+        "Distance can cost more than the database. A new secure connection needs two to four trips between visitor and server. Servers near the visitors make each trip short, but need copies of the links."
+      ]
+    }
+  ]
+}

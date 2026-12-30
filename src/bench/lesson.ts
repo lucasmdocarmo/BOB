@@ -95,11 +95,12 @@ const through: Scenario = async ({ check }) => {
     if (title() !== back) check(`"Before" comes to "${back}", and not "${title()}"`, false);
   }
   check('"Before" goes all the way back', title() === wanted[0]);
-  check("the page is light", at.page.document.documentElement.classList.contains("light"));
 
   const flow = PLACES.find(({ part }) => part.is === "flow")!;
   const { path } = flow.part as Extract<typeof flow.part, { is: "flow" }>;
   await at.chapter(flow.chapter + 1);
+  const groundOf = (inside: string) => at.page.getComputedStyle(at.page.document.querySelector(inside)!).backgroundColor;
+  check(`the page keeps its look, and the drawing is on white: ${groundOf(".lesson")}, ${groundOf(".shown")}`, groundOf(".lesson") === "rgb(22, 22, 24)" && groundOf(".shown") === "rgb(255, 255, 255)");
   await at.drawn();
   const numbers = at.all(".number").flatMap((each) => each.textContent!.split(", ")).map(Number);
   check(`a flow has its drawing, with each step of it on an arrow: ${numbers.join()}`, path.every((_, n) => numbers.includes(n + 1)) && numbers.length === path.length);
@@ -146,6 +147,11 @@ async function fits(check: Check, at: InLesson, name: string): Promise<void> {
   if (!at.find(".picture")) return;
   await at.drawn();
   await wait(80);
+  const frame = at.find(".frame")!;
+  if (frame.scrollWidth > frame.clientWidth || frame.scrollHeight > frame.clientHeight) check(`the drawing of "${name}" is there whole when it comes up: ${frame.scrollWidth} by ${frame.scrollHeight} in ${frame.clientWidth} by ${frame.clientHeight}`, false);
+  // In a small window that makes its words small. One press on "Larger" brings them to a size that can be read.
+  const isSmall = at.find(".paper")!.offsetWidth < 0.874 * Number(at.find(".sheet svg")!.getAttribute("viewBox")!.split(" ")[2]);
+  if (isSmall) await at.press("Larger", ".zoom");
   // Of the names, and of the smaller lines under them.
   const [names, lines] = [true, false].map((isName) => Math.min(...at.all(".sheet svg text").filter((each) => parseFloat(each.getAttribute("font-size")!) >= 16 === isName).map((each) => each.getBoundingClientRect().height)));
   if (!(names! >= 11 && names! < 99 && lines! >= 10.4)) check(`the names in "${name}" are at least 11 high and what is under them 10.4, and not ${names} and ${lines}`, false);
@@ -155,6 +161,7 @@ async function fits(check: Check, at: InLesson, name: string): Promise<void> {
   const paper = at.find(".paper")!.getBoundingClientRect();
   const cut = at.all(".picture :is(.tag, .number)").filter((each) => each.getBoundingClientRect().top < paper.top - 14 || each.getBoundingClientRect().bottom > paper.bottom + 14 || each.getBoundingClientRect().left < paper.left - 14 || each.getBoundingClientRect().right > paper.right + 14);
   if (cut.length > 0) check(`no mark is cut off in "${name}": ${cut.map((each) => each.textContent).join(", ")}`, false);
+  if (isSmall) await at.press("Fit", ".zoom");
   const [box, words, shown] = [".needs-box", ".told", ".shown"].map((each) => at.find(each)!.getBoundingClientRect());
   if (overlap(box!, words!) || overlap(box!, shown!) || overlap(words!, shown!)) check(`nothing lies over another in "${name}"`, false);
 }
@@ -338,7 +345,7 @@ const typed: Scenario = async ({ check }) => {
   await wait(60);
   await at.key("ArrowRight", frame);
   check("in a drawing wider than its place the arrow keys do not turn the page", title() === before);
-  frame.firstElementChild!.setAttribute("style", "width: 100px; height: 100px");
+  for (const each of [frame.firstElementChild!, frame.firstElementChild!.firstElementChild!]) each.setAttribute("style", "width: 100px; height: 100px");
   await wait(60);
   await at.key("ArrowRight", frame);
   check("in one that fits they do", title() !== before);

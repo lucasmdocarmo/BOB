@@ -2,6 +2,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import type { Bob } from "../canvas/bob.ts";
 import type { OpenAttempt } from "../challenge/attempt.ts";
+import { isWritten } from "../challenge/stages.ts";
 import { isComposing, isWaiting } from "../canvas/field.ts";
 import { finishTyping, inTextField } from "../canvas/scene.ts";
 import { claude, claudeWords } from "../claude/status.ts";
@@ -12,9 +13,11 @@ import type { Chat } from "./asking.ts";
 import { Guess } from "./Guess.tsx";
 import { isAll, isHeldPress, isUndo } from "./keys.ts";
 import { Late } from "./Late.tsx";
+import type { Lighting, Lit } from "./lighting.ts";
+import { LitParts } from "./Lit.tsx";
 import { Credits, NotReady } from "./NotReady.tsx";
 import { Proposed } from "./Proposed.tsx";
-import type { Settled } from "./talk.ts";
+import { appliedIn, canExplain, type Settled } from "./talk.ts";
 import type { Asker } from "./useAsking.ts";
 import { Verdict } from "./Verdict.tsx";
 import { endedWords, subjectWords } from "./words.ts";
@@ -27,9 +30,12 @@ const OFFERS_OF_STAGE = ["Give me a hint for this stage.", "What would an interv
 const ABOUT_SELECTED = "Explain the parts I selected.";
 /** So near its end the text counts as read to the end, and scrolls along. */
 const AT_END = 4;
+/** So much room stays above a message that the learner goes back to. */
+const ABOVE = 10;
 /** After so long without a word an answer looks finished, in ms. */
 const QUIET = 1500;
 
+const LEAVING = "The board is not ready. Press again in a moment.";
 const NOTHING: readonly string[] = [];
 const never = () => () => {};
 
@@ -51,17 +57,19 @@ window.addEventListener(
   true,
 );
 
-type MessageProps = { onOpen: ComponentProps<typeof Verdict>["onOpen"] } & ComponentProps<typeof Proposed>;
+/** `lit`: the parts of the board that this answer has lit, or null when it lights none. */
+type MessageProps = Omit<ComponentProps<typeof Verdict>, "message"> & ComponentProps<typeof Proposed> & { lit: Lit | null; onUnlit: () => void };
 
-const Message = memo(function Message({ message, onOpen, ...on }: MessageProps): ReactNode {
+const Message = memo(function Message({ message, onOpen, lit, onUnlit, ...on }: MessageProps): ReactNode {
   const ended = endedWords(message.ended);
   if (message.role === "learner") return <Question text={message.text} />;
   return (
-    <div className={message.odd ? "said odd" : "said"}>
+    <div className={message.odd ? "said odd" : "said"} data-message={message.id}>
       <span className="unseen">Claude: </span>
       {/* In words, not by the edge alone. */}
       {message.odd && <p className="odd-title">This question does not fit here</p>}
       <Answer text={message.text} parts={message.parts} bob={on.bob} toBoard={on.toBoard} />
+      {lit && on.bob && <LitParts lit={lit} bob={on.bob} onClear={onUnlit} />}
       <Proposed message={message} {...on} />
       {ended && <p className="soft">{ended}</p>}
       <Verdict message={message} onOpen={onOpen} />
@@ -129,8 +137,16 @@ type Props = {
   onOpen: (stage: number) => void;
   /** Adds lines to its document. Null while there is none. */
   onWrite: ComponentProps<typeof Proposed>["onWrite"];
+  /** Asks Claude for the connections that these pieces lack. */
+  onJoin: (names: readonly string[]) => void;
+  onTeach: NonNullable<ComponentProps<typeof Proposed>["onTeach"]>;
+  onExplain: NonNullable<ComponentProps<typeof Proposed>["onExplain"]>;
+  /** What the newest explanation lights on the board. */
+  lighting: Lighting;
   /** Whether the learner is asked for a guess before a stage of it is solved, and what comes of that. Null when they are not. */
-  guess: Pick<ComponentProps<typeof Guess>, "guessing" | "onType" | "onAsk" | "onCancel"> & { /** Claude cannot be asked, and the chat says why. */ onBlocked: () => void } | null;
+  guess: Pick<ComponentProps<typeof Guess>, "guessing" | "onType" | "onAsk" | "onCheck" | "onCancel"> & { /** Claude cannot be asked, and the chat says why. */ onBlocked: () => void } | null;
+  /** The message that the learner goes back to. A new one with each time. */
+  goTo: { message: string } | null;
   toBoard: ToBoard;
   /** It lies over the canvas, for which the window has no room beside it. */
   isOver: boolean;
@@ -140,8 +156,9 @@ type Props = {
   takesFocus: boolean;
 };
 
-export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, guess, toBoard, isOver, isBusy, takesFocus }: Props): ReactNode {
+export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, onJoin, onTeach, onExplain, lighting, guess, goTo, toBoard, isOver, isBusy, takesFocus }: Props): ReactNode {
   const now = useSyncExternalStore(chat.watch, chat.get);
+  const lit = useSyncExternalStore(lighting.watch, lighting.get);
   const chosen = useSyncExternalStore(settings.watch, settings.get);
   const unread = useSyncExternalStore(settings.watch, settings.failure);
   const status = useSyncExternalStore(claude.watch, claude.get);
@@ -164,10 +181,13 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
 
   // While BOB looks for Claude again nothing goes away that the learner may be writing in: only its buttons are off then. But a guess
   // goes with its stage, also when the library says that another one is open.
-  const canGuess = !isBlocked && !asking && isNoted && !asker.why && state !== "unread" && guess?.guessing.stage === stage;
+  const isAsked = !asking && state !== "unread" && guess?.guessing.stage === stage;
+  const canGuess = isAsked && !isBlocked && isNoted && !asker.why;
   useEffect(() => {
-    if (guess && !canGuess) guess.onBlocked();
-  }, [guess, canGuess]);
+    if (guess && !canGuess && state !== "reading") guess.onBlocked();
+  }, [guess, canGuess, state]);
+  /** The newest solution on the board of the open stage, if that is a drawn one. */
+  const applied = stage === null || asking || isWritten(stage) ? undefined : appliedIn(messages, stage);
 
   const box = useRef<HTMLTextAreaElement>(null);
   const says = useRef<HTMLDivElement>(null);
@@ -181,18 +201,34 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
   const isTyped = useRef(false);
   const settle = useCallback(
     (id: string, state: Settled) => {
+      const of = chat.get().messages.find((message) => message.id === id);
       void chat.settle(id, state);
+      // The library keeps that with the proposal itself.
+      if (state === "applied" && of?.aim === "solve" && of.stage !== null) attempt?.solved(of.stage);
       isTyped.current = false;
       toBox();
     },
-    [chat, toBox],
+    [chat, attempt, toBox],
   );
+  const unlight = useCallback(() => {
+    lighting.off();
+    // The button goes with its line, and without this the drawing would have the next key.
+    isTyped.current = false;
+    toBox();
+  }, [lighting, toBox]);
   const { view, onScroll, goToEnd, stay } = useEndInView(now);
   const request = asking?.id;
   useLayoutEffect(() => {
     // A button beside the chat can have asked it, and whoever pressed that wants to see the answer come.
     if (request !== undefined) goToEnd();
   }, [request]);
+
+  useLayoutEffect(() => {
+    const said = goTo && view.current?.querySelector(`[data-message="${CSS.escape(goTo.message)}"]`);
+    if (!said) return;
+    stay();
+    view.current!.scrollTop += said.getBoundingClientRect().top - view.current!.getBoundingClientRect().top - ABOVE;
+  }, [goTo]);
 
   const ask = (question: string) => {
     if (!canAsk || !question.trim()) return;
@@ -206,6 +242,14 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
     guess?.onAsk(words);
     isTyped.current = false;
     toBox();
+  };
+  const checkWith = (words: string): string => {
+    const not = guess?.onCheck(words) ?? "";
+    // The line stays to be made better.
+    if (not) return not;
+    isTyped.current = false;
+    toBox();
+    return "";
   };
 
   // Whatever goes, a name in an answer that has ended, Stop or "Check again", takes the focus with it and tells nobody. If it was
@@ -304,6 +348,11 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
                   onWrite={onWrite}
                   onSettle={settle}
                   onOpen={!asking && at === messages.length - 1 ? onOpen : null}
+                  onJoin={message === applied ? onJoin : null}
+                  onTeach={attempt && !isBusy && message.stage !== null && message === appliedIn(messages, message.stage) ? onTeach : null}
+                  onExplain={!isBusy && canExplain(messages, message) ? onExplain : null}
+                  lit={lit?.at === message.id ? lit : null}
+                  onUnlit={unlight}
                 />
               ))}
             </div>
@@ -314,6 +363,7 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
               <Question text={asking.question} />
               <div className="said">
                 {asking.text ? <Answer text={asking.text} parts={now.parts} bob={bob} toBoard={toBoard} coming /> : <p className="soft">Claude is thinking</p>}
+                {lit?.at === asking.id && bob && <LitParts lit={lit} bob={bob} onClear={unlight} />}
                 {/* No words come while Claude writes its changes, and whoever presses Stop then loses them. A new one with every word. */}
                 {asking.text && !now.isStopping && (
                   <Late key={asking.text} after={QUIET}>
@@ -370,7 +420,7 @@ export function ChatPanel({ chat, asker, bob, title, attempt, onOpen, onWrite, g
             {stage !== null && <span>{subjectWords(title, stage).slice(title.length)}</span>}
           </p>
         )}
-        {guess && canGuess && <Guess {...guess} canAsk={canAsk} onAsk={askWith} />}
+        {guess && canGuess && <Guess {...guess} whyNot={() => (isBusy ? LEAVING : asker.whyNot())} onAsk={askWith} onCheck={checkWith} />}
         {hasBox && (
           <div onFocus={() => setIsUsed(true)}>
             <Box

@@ -7,7 +7,7 @@ use std::path::Path;
 use bob_core::{
     Aim, Answer, AttemptAt, Board, BoardFile, BoardSave, BoardSummary, ChallengeSummary, Change, ChatMessage, Choice, DeepDive,
     Design, Difficulty, Drawn, Edit, Ended, Going, Group, Heads, IconPack, Link, News, OnConflict, PackAdded, PackIcon, Payer,
-    Piece, Proposal, ProposalState, Reason, Role, SaveBoard, Settings, SignIn, VersionContent, VersionSummary,
+    Piece, Proposal, ProposalState, Reason, Role, SaveBoard, Scene, Settings, SignIn, Step, Teaching, Thing, Tie, VersionSummary,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -15,9 +15,10 @@ use serde_json::{Value, json};
 use super::NAMES;
 use super::boards::{AddBoard, OneBoard, OneVersion, RenameBoard, VersionsOf};
 use super::challenges::{
-    AttemptOf, AttemptShown, Guide, GuideStage, OneChallenge, OpenStage, SaveAnswer, SavedAnswer, WriteChallenge,
+    AttemptOf, AttemptShown, FinishQuestion, Guide, GuideStage, MarkSolved, OneChallenge, OpenStage, SaveAnswer, SavedAnswer,
+    WriteChallenge,
 };
-use super::chat::{CHAT_TEXT, ChatOf, ChatText, SettleProposal, StopChat};
+use super::chat::{CHAT_TEXT, ChatOf, ChatText, SettleProposal, StopChat, TeachingOf};
 use super::claude::{ClaudePage, OneClaudePage};
 use super::packs::OnePack;
 use super::settings::ChangeSetting;
@@ -47,6 +48,7 @@ fn design() -> Design {
         note: String::new(),
         details: technology.map(|_| "held seats".to_owned()).into_iter().collect(),
         group: group.map(str::to_owned),
+        comment: technology.map(|_| "may forget it".to_owned()).unwrap_or_default(),
     };
     let (id, element, label) = ("g1".to_string(), "e2".to_string(), "Region".to_string());
     Design {
@@ -76,6 +78,7 @@ fn edits() -> Vec<Change> {
         Edit::Rename { of: "p1".into(), name: "Links".into() },
         Edit::Swap { of: "p1".into(), part: "Valkey".into(), kind: "cache".into() },
         Edit::Write { text: "Clicks: 1,200 a second".into() },
+        Edit::Comment { of: "n1".into(), text: "keeps each click".into() },
     ];
     let with = |why: &'static str| move |edit| Change { edit, why: why.into() };
     edits.clone().map(with("It holds the clicks.")).into_iter().chain(edits.map(with(""))).collect()
@@ -129,18 +132,46 @@ fn messages() -> Vec<ChatMessage> {
     ]
 }
 
+/// A step on the board, one with nothing but what every step has, and one with each kind of scene.
+fn teaching(print: Option<&str>) -> Teaching {
+    let step =
+        |scene| Step { title: "A file has versions".into(), what: "Each save makes one.".into(), scene, ..Step::default() };
+    let drawn = Step {
+        why: "Somebody wants an older one back.".into(),
+        theory: "One to many.".into(),
+        if_not: "A save would wipe out the one before.".into(),
+        show: vec!["e1".into(), "e3".into(), "e4".into()],
+        ..step(None)
+    };
+    let (from, to) = (|| "File".to_string(), || "Version".to_string());
+    let things = |link| Scene::Things { things: vec![Thing { name: from(), fields: vec!["id".into()] }], link };
+    let scenes = [
+        things(Some(Tie { from: from(), to: to(), words: "has many".into() })),
+        things(None),
+        Scene::Call { from: from(), to: to(), asks: "POST /uploads".into(), gets: "201, upload id".into() },
+        Scene::Flow { from: from(), to: to(), words: "Is chunk 7 missing?".into() },
+        Scene::Lines { lines: vec!["100 M changes a day".into(), "/ 86,400 s".into()] },
+    ];
+    let steps = [drawn, step(None)].into_iter().chain(scenes.map(|scene| step(Some(scene)))).collect();
+    Teaching { stage: 6, print: print.map(str::to_owned), steps, made_at: 2000 }
+}
+
 fn settings() -> Settings {
     let choices = |id: &str, name: &str| vec![Choice { id: id.into(), name: name.into() }];
     Settings {
-        model: "sonnet".into(),
+        model: "opus".into(),
         effort: "medium".into(),
         language: "en".into(),
         tone: "normal".into(),
+        theme: "dark".into(),
+        board: "light".into(),
         credits_noted: false,
-        models: choices("sonnet", "Sonnet"),
+        models: choices("opus", "Opus"),
         efforts: choices("medium", "Standard"),
         languages: choices("en", "English"),
         tones: choices("normal", "Normal"),
+        themes: choices("dark", "Dark"),
+        boards: choices("light", "White"),
     }
 }
 
@@ -165,7 +196,8 @@ fn samples() -> Vec<(&'static str, Value)> {
         deleted_at,
         attempt: None,
     };
-    let attempt = || BoardSummary { attempt: Some(AttemptAt { title: "Chat system".into(), stage: 3 }), ..summary(None) };
+    let attempt =
+        || BoardSummary { attempt: Some(AttemptAt { title: "Chat system".into(), stage: 3, finished: false }), ..summary(None) };
     let board = || Board { id: id(), title: "Chat".into(), version: 3, scene: "{\"elements\":[]}".into(), files: vec![file()] };
     let save = |on_conflict| SaveBoard {
         id: id(),
@@ -175,7 +207,6 @@ fn samples() -> Vec<(&'static str, Value)> {
         on_conflict,
     };
     let version = |reason| VersionSummary { id: "v1".into(), reason, elements: 2, drawn_at: 1000, kept_at: 1600 };
-    let one_version = || OneVersion { board_id: id(), version_id: "v1".into() };
     let azure = |icons, added_at| IconPack { id: "azure".into(), name: "Azure".into(), icons, added_at };
     let one_pack = || OnePack { id: "azure".into() };
     let status = |program: Option<&str>, sign_in, paid_by: Option<Payer>| ClaudeStatus {
@@ -188,11 +219,17 @@ fn samples() -> Vec<(&'static str, Value)> {
     };
     let found = |sign_in| status(Some("/opt/homebrew/bin/claude"), Some(sign_in), None);
     let send_chat = |aim: Option<Aim>| SendChat {
+        explains: aim == Some(Aim::Ask),
         request_id: "q1".into(),
         board_id: id(),
         text: "What is slow?".into(),
         design: design(),
-        about: aim.map(|aim| AboutStage { stage: 4, aim, another: aim == Aim::Solve }),
+        about: aim.map(|aim| AboutStage {
+            stage: 4,
+            aim,
+            another: aim == Aim::Solve,
+            print: matches!(aim, Aim::Review | Aim::Compare | Aim::Teach).then(|| "4-1a2b3c".into()),
+        }),
     };
     let settle = |state| SettleProposal { message_id: "m1".into(), state };
     vec![
@@ -214,8 +251,7 @@ fn samples() -> Vec<(&'static str, Value)> {
             vec![VersionsOf { board_id: id() }],
             vec![[Reason::Auto, Reason::Shrunk, Reason::Replaced, Reason::SetAside, Reason::BeforeRestore].map(version).to_vec()],
         ),
-        of("board_version", vec![one_version()], vec![VersionContent { scene: "{\"elements\":[]}".into(), files: vec![file()] }]),
-        of("restore_board_version", vec![one_version()], vec![board()]),
+        of("restore_board_version", vec![OneVersion { board_id: id(), version_id: "v1".into() }], vec![board()]),
         of("trash_board", vec![OneBoard { id: id() }], vec![()]),
         of("trashed_boards", vec![()], vec![vec![summary(Some(2000))]]),
         of("restore_board", vec![OneBoard { id: id() }], vec![()]),
@@ -270,11 +306,22 @@ fn samples() -> Vec<(&'static str, Value)> {
         of("clear_chat", vec![ChatOf { board_id: id() }], vec![()]),
         of(
             "send_chat",
-            [None, Some(Aim::Ask), Some(Aim::Review), Some(Aim::Solve), Some(Aim::Compare)].map(send_chat).into(),
-            vec![ChatReply { messages: messages(), left_out: 2 }, ChatReply { messages: vec![], left_out: 0 }],
+            [None, Some(Aim::Ask), Some(Aim::Review), Some(Aim::Solve), Some(Aim::Compare), Some(Aim::Teach)]
+                .map(send_chat)
+                .into(),
+            vec![
+                ChatReply { messages: messages(), left_out: 2, taught: false },
+                ChatReply { messages: messages(), left_out: 0, taught: true },
+                ChatReply { messages: vec![], left_out: 0, taught: false },
+            ],
         ),
         of("stop_chat", vec![StopChat { request_id: "q1".into() }], vec![()]),
         of("settle_proposal", [ProposalState::Applied, ProposalState::Discarded].map(settle).into(), vec![()]),
+        of(
+            "teaching",
+            vec![TeachingOf { board_id: id(), stage: 6 }],
+            vec![Some(teaching(Some("6-1a2b3c"))), Some(teaching(None)), None],
+        ),
     ]
     .into_iter()
     .chain(of_questions())
@@ -300,9 +347,9 @@ fn of_questions() -> Vec<(&'static str, Value)> {
         elements: 0,
         updated_at: 1000,
         deleted_at: None,
-        attempt: Some(AttemptAt { title: "URL shortener".into(), stage: 1 }),
+        attempt: Some(AttemptAt { title: "URL shortener".into(), stage: 1, finished: false }),
     };
-    let attempt = AttemptShown {
+    let attempt = |finished_at, compared: Option<&str>| AttemptShown {
         board_id: board_id(),
         question: "url-shortener".into(),
         title: "URL shortener".into(),
@@ -310,18 +357,30 @@ fn of_questions() -> Vec<(&'static str, Value)> {
         brief: "Design short links.".into(),
         questions: vec!["What must it do?".into()],
         stage: 1,
-        answers: [None, Some(true), Some(false)].map(|ready| Answer { text: "Short links".into(), version: 1, ready }).into(),
+        answers: [(None, false, None), (Some(true), true, Some("1-1a2b3c")), (Some(false), false, None)]
+            .map(|(ready, solved, judged)| Answer {
+                text: "Short links".into(),
+                version: 1,
+                ready,
+                solved,
+                judged: judged.map(str::to_owned),
+            })
+            .into(),
+        finished_at,
+        compared: compared.map(str::to_owned),
     };
     let guide = Guide {
         stages: vec![GuideStage { covers: vec!["Reads outnumber writes".into()], mistakes: vec!["No numbers".into()] }],
         deep_dives: vec![DeepDive { title: "Keys".into(), covers: vec!["No two links alike".into()] }],
     };
-    let going = Going { board_id: board_id(), stage: 3 };
+    let going = |finished| Some(Going { board_id: board_id(), stage: 3, finished });
     vec![
-        of("challenges", vec![()], vec![vec![listed(false, Some(going)), listed(true, None)]]),
+        of("challenges", vec![()], vec![vec![listed(false, going(false)), listed(false, going(true)), listed(true, None)]]),
         of("start_challenge", vec![OneChallenge { id: "url-shortener".into() }], vec![board]),
-        of("attempt", vec![one()], vec![Some(attempt), None]),
+        of("attempt", vec![one()], vec![Some(attempt(None, None)), Some(attempt(Some(2000), Some("9-1a2b3c"))), None]),
         of("open_stage", vec![OpenStage { board_id: board_id(), stage: 3 }], vec![()]),
+        of("mark_solved", vec![MarkSolved { board_id: board_id(), stage: 3 }], vec![()]),
+        of("finish_question", [true, false].map(|finished| FinishQuestion { board_id: board_id(), finished }).into(), vec![()]),
         of(
             "save_answer",
             vec![SaveAnswer { board_id: board_id(), stage: 2, text: "40 a second".into(), base_version: 0 }],

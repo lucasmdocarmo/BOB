@@ -41,6 +41,8 @@ export type El = {
   opacity?: number;
   fillStyle?: string;
   strokeStyle?: string;
+  strokeWidth?: number;
+  link?: string | null;
   /** Null for sharp corners. */
   roundness?: { type: number } | null;
   // Pictures.
@@ -77,7 +79,7 @@ export type El = {
 };
 export type Box = Pick<El, "id" | "x" | "y" | "width" | "height">;
 /** An element as Excalidraw's `convertToExcalidrawElements` takes it. A tag has no `width`: Excalidraw makes it as wide as its title. */
-export type Skeleton = Omit<Box, "width"> & { width?: number; type: string; groupIds?: string[]; customData?: { bob: Bob | Note }; [more: string]: unknown };
+export type Skeleton = Omit<Box, "width"> & { width?: number; type: string; groupIds?: string[]; customData?: { bob: Bob | Note | Aside }; [more: string]: unknown };
 
 const ROLES: ReadonlySet<unknown> = new Set<Bob["role"]>(["body", "icon", "caption", "outline", "small", "kept", "group", "tag", "title", "shape"]);
 
@@ -108,7 +110,7 @@ export const roleOf = (e: El): Bob["role"] | undefined => markOf(e)?.role;
  * Whether BOB's mark is on an element that this BOB cannot go by: a newer one wrote it, or it is a damaged body or rectangle
  * without a place, and nothing can be laid out by that. Both are left as they are.
  */
-export const isNewer = (e: El): boolean => (e.customData?.bob ?? null) !== null && noteOf(e) === undefined && (!markOf(e) || !hasPlace(e));
+export const isNewer = (e: El): boolean => (e.customData?.bob ?? null) !== null && noteOf(e) === undefined && asideOf(e) === undefined && (!markOf(e) || !hasPlace(e));
 
 /** The mark on the box of a stage's note. */
 export type Note = { role: "note"; stage: number };
@@ -120,10 +122,35 @@ export function noteOf(e: Pick<El, "type" | "customData">): number | undefined {
   const bob = e.customData?.bob as Partial<Note> | null | undefined;
   return e.type === "rectangle" && bob?.role === "note" && Number.isInteger(bob.stage) ? bob.stage : undefined;
 }
-/** All but the notes and their words. */
-export function withoutNotes<T extends Pick<El, "id" | "type" | "customData" | "containerId">>(all: readonly T[]): T[] {
+/** All but the notes and their words, and the comments: what BOB has written on the board as words of its own. */
+export function withoutNotes<T extends Pick<El, "id" | "type" | "customData" | "containerId" | "text" | "originalText">>(all: readonly T[]): T[] {
   const notes = new Set(all.filter((e) => noteOf(e) !== undefined).map((e) => e.id));
-  return all.filter((e) => !notes.has(e.id) && !(e.type === "text" && notes.has(e.containerId ?? "")));
+  return all.filter((e) => !notes.has(e.id) && !(e.type === "text" && notes.has(e.containerId ?? "")) && (asideOf(e) === undefined || isReworded(e)));
+}
+
+/**
+ * The mark on a comment, a few words of BOB's beside a piece, and on the thin line that leads from it to the piece. Like a note a
+ * comment is none of the parts that `bobOf` and `roleOf` tell of. `of` is the piece's body, and for the line the comment. `text` has the words that BOB
+ * wrote. The rest is for src/pieces/comment.ts: `home` is where the comment's middle is, counted from that of its piece; `at` and `body` are where
+ * its corner and the middle of the piece were last; `hand`: the learner has put it there; `gone`: BOB took it away, and not the
+ * learner; `hidden`: how much of it showed before all were hidden. `owner` is the
+ * piece's, by which a copy finds its own, and `what` the piece's entry in the catalogue, of which the words are true. `stage` is that of the solution.
+ */
+export type Comment = { role: "comment"; of: string; text: string; owner?: string; home?: Point; at?: Point; body?: Point; hand?: true; gone?: true; hidden?: number; what?: string; stage?: number };
+export type Leash = { role: "leash"; of: string };
+export type Aside = Comment | Leash;
+export function asideOf(e: Pick<El, "type" | "customData">): Aside | undefined {
+  const bob = e.customData?.bob as Partial<Aside> | null | undefined;
+  if (typeof bob?.of !== "string") return undefined;
+  if (e.type === "line" && bob.role === "leash") return bob as Leash;
+  return e.type === "text" && bob.role === "comment" && typeof bob.text === "string" ? (bob as Comment) : undefined;
+}
+/** Whether the learner has written other words into a comment. They are theirs then. */
+export function isReworded(e: Pick<El, "type" | "customData" | "text" | "originalText">): boolean {
+  const mark = asideOf(e);
+  // BOB breaks its lines, and that changes no word.
+  const plain = (text: string) => text.replace(/\s+/g, " ").trim();
+  return mark?.role === "comment" && plain(e.originalText ?? e.text ?? "") !== plain(mark.text);
 }
 
 /** Whether the place of a body or a rectangle is in numbers, and the size of a rectangle too. A body's size is always put right. */

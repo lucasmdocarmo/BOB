@@ -3,7 +3,10 @@
 import { bobOf, type Body, type Box, type El, type Part, type Point, type Shown, type Skeleton } from "./bob.ts";
 import { MOST, listName } from "./details.ts";
 import { partsOf, startOf, type Run } from "./letters.ts";
+import { familyColours, familyOf as familyOfPart, isFamilyColour } from "./family.ts";
+import { lookOfInk } from "./look.ts";
 import { CAP, TUBE_END, formOf, smallLine, strokeOf } from "./outline.ts";
+import { LINES } from "./style.ts";
 
 export { cleanName } from "./bob.ts";
 
@@ -121,8 +124,13 @@ function stacked(sizes: readonly Size[], across: number, top: number, apart = 0)
   });
 }
 
-/** Lays out a piece whose words are this large. */
-export function arranged(body: Looks, sizes: Sizes): Layout {
+/** How far words keep off the lines of a cylinder and of a tube: as rough as they are now, one comes up to 6 off its way. */
+const CLEAR = { lid: 8, foot: 4, end: 8, rings: 10 } as const;
+/** The same for a piece from before that, with thin lines: it keeps the size that it had. */
+const CLEAR_BEFORE = { lid: 4, foot: 2, end: 4, rings: 4 } as const;
+
+/** Lays out a piece whose words are this large. `isOpen`: its outline is a line that does not close, one from before there were fills. */
+export function arranged(body: Looks, sizes: Sizes, isOpen = false): Layout {
   const [name, small] = [known(sizes.caption), sizes.small && known(sizes.small)];
   const list = sizes.kept && known(sizes.kept);
   const below = isDrawn(body) ? listHeight(body) : 0;
@@ -142,9 +150,10 @@ export function arranged(body: Looks, sizes: Sizes): Layout {
   }
 
   const { pad, least } = DRAWN;
+  const clear = isOpen ? CLEAR_BEFORE : CLEAR;
   // The lid and the open end belong to the shape: no word stands on them.
-  const [over, under] = form === "cylinder" ? [2 * CAP + 4, CAP + 2] : [pad, pad];
-  const [left, right] = form === "tube" ? [CAP + 4, TUBE_END + 4] : [pad, pad];
+  const [over, under] = form === "cylinder" ? [2 * CAP + clear.lid, CAP + clear.foot] : [pad, pad];
+  const [left, right] = form === "tube" ? [CAP + clear.end, TUBE_END + clear.rings] : [pad, pad];
   const width = Math.max(least.width, even(wide + left + right), even(below ? (list?.width ?? 0) : 0));
   const height = Math.max(least.height, even(high + over + under));
   const places = stacked(words, (left + width - right) / 2, over + (height - over - under - high) / 2, apart);
@@ -192,17 +201,27 @@ export function iconSkeleton({ owner, groupIds }: Family, body: Omit<Box, "id">,
 /** A whole number from a name, always the same: a piece is sketched with the same strokes wherever it is drawn. */
 const seedOf = (owner: string): number => [...owner].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)!) % 2147483647, 7);
 
-/** The fields that make an outline what it is: its shape and its size. */
-export function outlineShape(body: Looks, size: Size): { type: string; width: number; height: number; strokeStyle: string; points?: Point[] } {
+/** For Excalidraw: a line is a curve through its points. */
+const CURVED = { type: 2 } as const;
+/** The fields that make an outline what it is: its shape and its size. `isClosed` as for `strokeOf`. */
+export function outlineShape(body: Looks, size: Size, isClosed = false): { type: string; width: number; height: number; strokeStyle: string; roundness: { type: number } | null; points?: Point[] } {
   const form = formOf(body);
-  const points = strokeOf(form, size);
+  const points = strokeOf(form, size, isClosed);
   const { width, height } = size;
-  return { type: points ? "line" : "rectangle", width, height, strokeStyle: form === "dashed" ? "dashed" : "solid", ...(points && { points }) };
+  return { type: points ? "line" : "rectangle", width, height, strokeStyle: form === "dashed" ? "dashed" : "solid", roundness: form === "cylinder" && isClosed ? CURVED : null, ...(points && { points }) };
 }
 
-/** The outline of a drawn piece, at its place on the board. */
-export function outlineSkeleton({ owner, groupIds }: Family, body: Looks, place: Place, ink: string): Skeleton {
-  const { points, ...shape } = outlineShape(body, place);
+/** How an outline is drawn and filled. */
+export type Paint = Pick<El, "strokeColor" | "backgroundColor" | "fillStyle" | "strokeWidth" | "roughness" | "opacity">;
+/** That of a new piece, on the board with this ink. */
+export function newPaint(body: Looks, ink: string): Paint {
+  const { line, fill } = familyColours(lookOfInk(ink), familyOfPart(body));
+  return { strokeColor: line, backgroundColor: fill, fillStyle: "solid", ...LINES.drawn };
+}
+
+/** The outline of a drawn piece, at its place on the board. `isClosed` counts for one that has its paint already. */
+export function outlineSkeleton({ owner, groupIds }: Family, body: Looks, place: Place, paint: Paint, isClosed = isFamilyColour(paint.backgroundColor)): Skeleton {
+  const { points, ...shape } = outlineShape(body, place, isClosed);
   const [x, y] = points?.[0] ?? [0, 0];
   return {
     id: `${owner}-outline`,
@@ -211,12 +230,7 @@ export function outlineSkeleton({ owner, groupIds }: Family, body: Looks, place:
     x: place.x + x,
     y: place.y + y,
     ...(points && { points: points.map(([a, b]) => [a - x, b - y]) }),
-    strokeColor: ink,
-    backgroundColor: "transparent",
-    fillStyle: "solid",
-    strokeWidth: 1,
-    roughness: 1,
-    roundness: null,
+    ...paint,
     seed: seedOf(owner),
     groupIds: [...groupIds],
     customData: { bob: { v: 1, role: "outline", owner } },
@@ -279,7 +293,7 @@ export function pieceSkeletons(p: {
   details?: string[];
   /** The icon's file. */
   icon: string;
-  /** The colour of the caption, and of an outline. */
+  /** The colour of the caption, and what says on which board an outline gets the colours of its family. */
   ink: string;
   measure: Measure;
   /** Where the middle of the icon goes, or that of the outline. */
@@ -307,7 +321,7 @@ export function pieceSkeletons(p: {
   };
   if (!isDrawn(bob)) return [iconSkeleton(family, place, p.icon), captionSkeleton(family, place, label, p.ink), body];
   return [
-    outlineSkeleton(family, bob, { ...outline, x: place.x + outline.x, y: place.y + outline.y }, p.ink),
+    outlineSkeleton(family, bob, { ...outline, x: place.x + outline.x, y: place.y + outline.y }, newPaint(bob, p.ink)),
     ...wordsOf(bob).map((words) => {
       const { x, y, width } = placeOf(layout, words.role);
       return wordsSkeleton(family, words, place.x + x + width / 2, place.y + y, p.ink);

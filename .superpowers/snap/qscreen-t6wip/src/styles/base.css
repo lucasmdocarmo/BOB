@@ -1,0 +1,76 @@
+/* The look that every screen shares. BOB is dark. A board with a light background turns the page light while it is open:
+   every colour of :root has its light one below. */
+:root {
+  color-scheme: dark;
+  --bg: #161618;
+  --panel: #1c1c1f;
+  --raise: #26262a;
+  --line: #323237;
+  --ink: #ecebe6;
+  --soft: #a9a8a2;
+  --canvas: #121212;
+  --fill: #ecebe6;
+  --onfill: #161618;
+  /* The open stage, at the top and at the left, and what is done. */
+  --open: #2f6df0;
+  --onopen: #ffffff;
+  --done: #4cc38a;
+  --critical: #ff8080;
+  --warn: #e3b341;
+  /* Around what floats over the board: its edge, and its shadow. */
+  --ring: #37373d;
+  --shade: #0008;
+  --ui: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+}
+:root.light {
+  color-scheme: light;
+  --bg: #f4f3ef;
+  --panel: #fbfaf8;
+  --raise: #ecebe5;
+  --line: #dad8d0;
+  --ink: #1c1c1e;
+  --soft: #66645e;
+  --canvas: #ffffff;
+  --fill: #1c1c1e;
+  --onfill: #ffffff;
+  --open: #1d5fd8;
+  --onopen: #ffffff;
+  --done: #1a7f4b;
+  --critical: #c02626;
+  --warn: #9a6700;
+  --ring: #dad8d0;
+  --shade: #0002;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { height: 100%; }
+/* Over the dark in index.html, which is there for the first paint alone: past the page's edge a scroll can show it. */
+html { background: var(--bg) !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; }
+#root { display: flex; flex-direction: column; }
+/* A lesson can lie over a board, which keeps its size under it. */
+.board { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.board[data-under] { visibility: hidden; }
+.over-board { position: fixed; z-index: 40; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.over-board[hidden] { display: none; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+.btn { min-height: 30px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raise); }
+.btn:hover:not(:disabled) { border-color: var(--soft); }
+.btn.main { background: var(--fill); border-color: var(--fill); color: var(--onfill); font-weight: 600; }
+/* Its own colour is the page's: a ring in it could not be seen. */
+.btn.main:focus-visible { outline-color: var(--ink); }
+.btn.quiet { background: none; border-color: transparent; color: var(--soft); }
+.btn.quiet:hover:not(:disabled) { color: var(--ink); background: var(--raise); }
+.field { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); resize: none; }
+/* A button that asked "are you sure" and waits for the second click. */
+.btn.danger { border-color: var(--critical); color: var(--critical); }
+.field::placeholder { color: var(--soft); opacity: 1; }
+.bar { flex: none; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar .name { font-size: 15px; font-weight: 650; }
+.push { margin-left: auto; }
+.soft { color: var(--soft); }
+/* A line that says what went wrong, or what there is before a screen has anything else to show. */
+.notice { margin: 0; padding: 14px; overflow-wrap: anywhere; }

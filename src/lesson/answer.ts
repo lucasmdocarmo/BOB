@@ -1,7 +1,12 @@
 // What a chapter of a lesson gives to the learner's own work: lines for the document of its stage, and a drawing for the board.
 import { isWritten } from "../challenge/stages.ts";
+import type { Drawings } from "../pieces/answer.ts";
+import { asSteps } from "./drawing.ts";
 import { sketchAt, type Lesson, type Part, type Sketch } from "./lesson.ts";
 import { writtenSum } from "./sums.ts";
+
+/** The button that brings it there. */
+export const PUT = "Put this on my board";
 
 /** A written stage has no drawing: its lines get a note on the board, as those of any solution. */
 export type LessonAnswer = { sketch: Sketch | null; lines: string[] };
@@ -37,6 +42,18 @@ export function answerOf(lesson: Lesson, stage: number): LessonAnswer {
   const sketch = last?.is === "flow" ? last.sketch : last?.is === "step" ? sketchAt(lesson, last.step.id) : last?.is === "hard" ? sketchAt(lesson, last.hard.step.id) : null;
   return { sketch, lines: parts.flatMap((part) => linesOf(lesson, stage, part)) };
 }
+
+/** Whether the chapter for this stage has anything to put on the board. */
+export const isAnswered = (lesson: Lesson, stage: number): boolean => {
+  const { sketch, lines } = answerOf(lesson, stage);
+  return sketch !== null || lines.length > 0;
+};
+
+/** The drawings of all chapters, as steps for the board. */
+export const drawingsOf = (lesson: Lesson): Drawings => (stage) => {
+  const { sketch } = answerOf(lesson, stage);
+  return sketch ? asSteps(sketch) : [];
+};
 
 /** Those of these lines that do not stand in the text, as a point of a list or by themselves. */
 export function notIn(text: string, lines: readonly string[]): string[] {

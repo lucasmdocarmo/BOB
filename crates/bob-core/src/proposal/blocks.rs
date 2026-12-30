@@ -170,11 +170,13 @@ enum Seen {
 #[derive(Debug, Default)]
 struct Changes {
     found: Vec<String>,
-    /// What has come since the last whole change, and where the one that is being read begins in it.
+    /// What has come since the last whole change.
     rest: String,
-    begins: usize,
-    /// How deep that one is in its brackets, or none. Whether it is in a string, just after a backslash.
-    depth: usize,
+    /// The objects that are open: the change that is being read, and those in it.
+    open: Vec<Object>,
+    /// The lists that are open, each as the number of objects around it.
+    lists: Vec<usize>,
+    /// Whether the reader is in a string, just after a backslash.
     is_quoted: bool,
     is_escaped: bool,
     /// Whether the line has only signs until now, as those of a list or of a quote.
@@ -183,39 +185,84 @@ struct Changes {
     said: String,
 }
 
+/// An object that has begun.
+#[derive(Debug, Clone, Copy)]
+struct Object {
+    /// Where it begins in what has come since the last whole change.
+    from: usize,
+    /// Whether it is in another one and begins a line there. Then it may still be a change that follows a broken one.
+    is_unclear: bool,
+}
+
 impl Changes {
     fn read(&mut self, sign: char) {
         let is_fresh = self.is_fresh;
         self.is_fresh =
             is_fresh && (sign.is_whitespace() || matches!(sign, '[' | ',' | '>' | '-' | '*' | '+' | '`' | '.' | ')' | '0'..='9'));
-        if sign == '{' && (is_fresh || self.depth == 0) {
-            // No change has another object at the beginning of a line, so the one before it never ended.
+        if sign == '{' && is_fresh && !self.may_hold_an_object() {
+            // The change before it never ended.
             self.give_up();
-            (self.begins, self.depth) = (self.rest.len(), 1);
-            self.rest.push(sign);
-            return;
         }
-        if sign == '>' && is_fresh && self.depth > 0 {
+        if sign == '>' && is_fresh && !self.open.is_empty() {
             // The sign of a quote. JSON has none there.
             return;
         }
+        if sign == ':' && !self.is_quoted && self.open.last().is_some_and(|object| object.is_unclear) {
+            self.part_from_a_broken_one();
+        }
+        if sign == '{' && !self.is_quoted {
+            self.open.push(Object { from: self.rest.len(), is_unclear: is_fresh && !self.open.is_empty() });
+        }
         self.rest.push(sign);
-        if self.depth == 0 {
+        if self.open.is_empty() {
             return;
         }
         match sign {
             _ if self.is_escaped => self.is_escaped = false,
             '"' => self.is_quoted = !self.is_quoted,
             '\\' => self.is_escaped = self.is_quoted,
-            '{' if !self.is_quoted => self.depth += 1,
-            '}' if !self.is_quoted => self.depth -= 1,
+            '[' if !self.is_quoted => self.lists.push(self.open.len()),
+            ']' if self.is_in_a_list() && !self.is_quoted => drop(self.lists.pop()),
+            '}' if !self.is_quoted => self.end_object(),
             _ => {}
         }
-        if self.depth == 0 {
-            self.found.push(self.rest.split_off(self.begins));
+    }
+
+    fn end_object(&mut self) {
+        // Lists that never ended end with it.
+        while self.is_in_a_list() {
+            self.lists.pop();
+        }
+        let ended = self.open.pop();
+        if let Some(change) = ended.filter(|_| self.open.is_empty()) {
+            self.found.push(self.rest.split_off(change.from));
             self.rest.clear();
             self.said.clear();
         }
+    }
+
+    /// Whether the innermost of what is open is a list.
+    fn is_in_a_list(&self) -> bool {
+        self.lists.last() == Some(&self.open.len())
+    }
+
+    /// Whether JSON can go on with an object here: as the value of a field, or in a list. The steps of a lesson have some.
+    fn may_hold_an_object(&self) -> bool {
+        match self.rest.trim_end().chars().next_back() {
+            Some(':') => !self.open.is_empty(),
+            Some('[' | ',') => !self.open.is_empty() && self.is_in_a_list(),
+            _ => false,
+        }
+    }
+
+    /// At the colon after the name of a field in an object that is unclear. Each change has the field "do", and no object in one has.
+    /// So with that it is a change of its own, and the one around it never ended.
+    fn part_from_a_broken_one(&mut self) {
+        let Some(object) = self.open.last().copied().filter(|_| self.rest.trim_end().ends_with("\"do\"")) else { return };
+        let change = self.rest.split_off(object.from);
+        self.give_up();
+        self.open.push(Object { from: self.rest.len(), is_unclear: false });
+        self.rest.push_str(&change);
     }
 
     /// No string of JSON goes on in the next line.
@@ -227,15 +274,15 @@ impl Changes {
 
     /// The change that is being read never ends. It counts, and what is there of it is no words, unlike what stands around it.
     fn give_up(&mut self) {
-        if self.depth == 0 {
-            return;
-        }
-        let change = self.rest.split_off(self.begins);
+        let Some(change) = self.open.first().copied() else { return };
+        let change = self.rest.split_off(change.from);
         let (half, behind) = change.split_at(half(&change));
         self.found.push(half.to_owned());
         say(&mut self.said, before_change(after_change(&self.rest)));
         self.rest = behind.to_owned();
-        (self.depth, self.is_quoted, self.is_escaped) = (0, false, false);
+        self.open.clear();
+        self.lists.clear();
+        (self.is_quoted, self.is_escaped) = (false, false);
     }
 
     /// At the end of the block. What stands between changes goes with it.
@@ -317,7 +364,7 @@ fn half(change: &str) -> usize {
 /// as JSON does after each of its first strings. "Latency": how long it takes, is none.
 fn is_of_json(line: &str) -> bool {
     if !line.starts_with('"') {
-        return line.starts_with([':', ',', '}', ']']);
+        return line.starts_with([':', ',', '}', ']', '{']);
     }
     let mut rest = line;
     while let Some(string) = rest.strip_prefix('"') {
@@ -1210,6 +1257,57 @@ mod tests {
         assert_eq!(read(&format!("<changes>\n{half}</changes>\n<changes>{EDIT}</changes> Good.")), ("Good.".into(), 2));
     }
 
+    /// A step has objects in it. Set out in lines, they stand at the beginning of a line as a change does.
+    const STEP: &str = r#"{
+  "do": "step",
+  "title": "A { file",
+  "scene":
+  {
+    "is": "things",
+    "things": [
+      {
+        "name": "File",
+        "fields": ["id", "owner"]
+      },
+      { "name": "Version", "fields": [] }
+    ],
+    "link": { "from": "File", "to": "Version" }
+  }
+}"#;
+
+    #[test]
+    fn an_object_in_a_change_may_begin_a_line() {
+        for (inside, count) in [
+            (format!("\n{STEP}\n"), 1),
+            (format!("\n[\n{STEP},\n{EDIT},\n{STEP}\n]\n"), 3),
+            (format!("\n```json\n{STEP}\n{STEP}\n```\n"), 2),
+        ] {
+            let Apart { text, changes } = apart(&format!("So.\n<changes>{inside}</changes>\nGood."), false);
+            assert_eq!((text.as_str(), changes.len()), ("So.\n\nGood.", count), "{inside}");
+            assert!(changes.iter().all(|change| change == STEP || change == EDIT), "{changes:?}");
+        }
+        // Around whole changes it is no change, and takes none of them along.
+        let Apart { changes, .. } = apart(&format!("<changes>\n{{\"steps\": [\n{STEP},\n{EDIT}\n]}}\n</changes>"), false);
+        assert!(changes.ends_with(&[STEP.into(), EDIT.into()]), "{changes:?}");
+    }
+
+    /// Wherever it breaks off.
+    #[test]
+    fn a_broken_object_takes_no_whole_one_along() {
+        for (at, _) in STEP.char_indices().skip(1) {
+            let half = &STEP[..at];
+            for next in [EDIT, STEP] {
+                let raw = format!("So.\n<changes>\n{half}\n{next}\n{EDIT}\n</changes>\nGood.");
+                let Apart { text, changes } = apart(&raw, false);
+                assert_eq!(text, "So.\n\nGood.", "{raw}");
+                assert_eq!(changes.get(1..), Some(&[next.to_owned(), EDIT.to_owned()][..]), "{raw}");
+            }
+            // Nor does it show where the block never ends.
+            assert_eq!(read(&format!("So.\n<changes>\n{half}\n\nBye.")).0, "So.\n\nBye.", "{half}");
+            assert_eq!(apart(&format!("So.\n<changes>\n{half}"), true), Apart { text: "So.".into(), changes: vec![] }, "{half}");
+        }
+    }
+
     /// Wherever the lines of an object end: whole it is one change, and nothing that is there of a broken one shows.
     #[test]
     fn no_piece_of_an_object_is_taken_for_words() {
@@ -1560,7 +1658,24 @@ mod tests {
 
     #[test]
     fn a_long_block_in_small_pieces_takes_no_longer_than_its_length() {
-        for lines in ["\n", "a\n", "\"a\":\n", "\"a\\", "{", "{\n", "a{\n```\n", "{}\n", "<changes>\n{\n\"a\":\n"] {
+        for lines in [
+            "\n",
+            "a\n",
+            "\"a\":\n",
+            "\"a\\",
+            "{",
+            "{\n",
+            "a{\n```\n",
+            "{}\n",
+            "<changes>\n{\n\"a\":\n",
+            "\"a\":\n{\n",
+            "\"a\":[\n{\n",
+            "[",
+            "\"a\":[\n{\"do\":",
+            "{\"do\" :",
+            ": ",
+            "[\n{},\n",
+        ] {
             assert!(is_quick(&format!("<changes>\n{{\n{}", lines.repeat(1_500_000 / lines.len()))), "{lines:?}");
         }
     }

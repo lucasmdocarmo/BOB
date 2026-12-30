@@ -1,8 +1,8 @@
 // The screen of a question: the nine stages at the top, their parts at the left, the two buttons, and the choice of what shows.
 // Tried in the whole app, as in challenge.ts.
-import { SHORT, STAGES } from "../challenge/stages.ts";
+import { STAGES } from "../challenge/stages.ts";
 import { during, inApp, inTurn, until, type App } from "./challenge.ts";
-import { WIDE, answered, canAsk, coming, sent } from "./finish.ts";
+import { WIDE, answered, canAsk, change, coming, sent } from "./finish.ts";
 import type { Scenario } from "./scenarios.ts";
 
 const SIZES = [{ width: 1320, height: 840 }, { width: 960, height: 650 }] as const;
@@ -12,7 +12,7 @@ const SUBMIT = "Submit Answer";
 
 type Library = NonNullable<Parameters<typeof inApp>[2]>;
 /** As after some reviews: the first three stages were ready, the fourth was not. */
-const reviewed: Library = (own) => ({
+export const reviewed: Library = (own) => ({
   attempt: async (ask) => {
     const found = await own.attempt(ask);
     return found && { ...found, answers: found.answers.map((answer, i) => ({ ...answer, ready: [true, true, true, false][i] ?? null })) };
@@ -32,7 +32,7 @@ const isInside = (inner: Element, outer: Element) => {
 const isInWindow = (app: App, on: Element) => isInside(on, app.page().document.documentElement);
 
 type Colour = [number, number, number, number];
-const colour = (text: string): Colour => {
+export const colour = (text: string): Colour => {
   const [r = 0, g = 0, b = 0, a = 1] = (text.match(/[\d.]+/g) ?? []).map(Number);
   return [r, g, b, a];
 };
@@ -40,12 +40,12 @@ const luminance = ([r, g, b]: Colour) => {
   const [x, y, z] = [r, g, b].map((each) => (each / 255 <= 0.04045 ? each / 255 / 12.92 : ((each / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
   return 0.2126 * x + 0.7152 * y + 0.0722 * z;
 };
-const contrast = (one: Colour, other: Colour) => {
+export const contrast = (one: Colour, other: Colour) => {
   const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a) as [number, number];
   return (light + 0.05) / (dark + 0.05);
 };
 /** What is painted behind it: the first ground that is not clear. */
-const ground = (app: App, on: Element | null): Colour => {
+export const ground = (app: App, on: Element | null): Colour => {
   for (let each = on; each; each = each.parentElement) {
     const its = colour(app.page().getComputedStyle(each).backgroundColor);
     if (its[3] === 1) return its;
@@ -62,7 +62,7 @@ const marking: Scenario = async ({ check }) => {
     await app.view("Both");
 
     const names = tops(app).map((each) => each.querySelector<HTMLElement>(".name")!);
-    check(`nine stages with number and name: ${tops(app).map((each) => each.textContent).join(" / ")}`, tops(app).length === 9 && tops(app).every((each, i) => each.querySelector(".number")!.textContent === `${i + 1}` && names[i]!.textContent === SHORT[i]));
+    check(`nine stages with number and name: ${tops(app).map((each) => each.textContent).join(" / ")}`, tops(app).length === 9 && tops(app).every((each, i) => each.querySelector(".number")!.textContent === `${i + 1}` && names[i]!.textContent === STAGES[i]));
     const lines = names.map((each) => Math.round(each.getBoundingClientRect().height / parseFloat(app.page().getComputedStyle(each).lineHeight)));
     check(`at 960 px each has the number on one line and the name on another: ${lines.join()}`, lines.every((each) => each === 1));
     const cut = tops(app).filter((each, i) => !isInside(names[i]!, each) || names[i]!.scrollWidth > names[i]!.clientWidth || each.scrollWidth > each.clientWidth || !isInWindow(app, each));
@@ -74,7 +74,7 @@ const marking: Scenario = async ({ check }) => {
 
     // From the top to the left.
     const page = app.page().document;
-    await app.stage("Deep dives");
+    await app.stage("Deep Dives");
     const part = parts(app)[7]!;
     const [chip, head] = [tops(app)[7]!, part.querySelector("h2 button")!];
     check(`a press on stage 8 marks it alone: ${open(app)}`, open(app) === "8");
@@ -89,19 +89,19 @@ const marking: Scenario = async ({ check }) => {
     // Whoever writes stays where they write.
     await app.type("Ranking");
     const at = [scroller.scrollTop, app.field()!.getBoundingClientRect().top];
-    await app.stage("Deep dives");
+    await app.stage("Deep Dives");
     check(`a press on the open stage moves nothing under who writes: ${at.join()}`, app.focused() === app.field() && scroller.scrollTop === at[0] && app.field()!.getBoundingClientRect().top === at[1] && app.field()!.value.endsWith("Ranking"));
 
     // From the left to the top.
     await app.press(parts(app)[1]!.querySelector<HTMLElement>("h2 button")!);
     check(`a press on a name at the left marks the stage at the top: ${open(app)}, ${marked(app)}`, open(app) === "2" && marked(app) === "2" && app.focused() === app.field());
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     await app.press(parts(app)[1]!.querySelector<HTMLElement>(".written")!);
     check(`and so does one on what was written there: ${open(app)}, ${marked(app)}`, open(app) === "2" && marked(app) === "2" && app.focused() === app.field());
 
     // In "Canvas" there is no part, and the stage is marked all the same.
     await app.view("Canvas");
-    await app.stage("API and interfaces");
+    await app.stage("API Design");
     check(`in Canvas the row alone is marked: ${open(app)}`, open(app) === "4" && app.find(".document") === null);
     await app.view("Both");
     await b.hand.quiet();
@@ -110,7 +110,7 @@ const marking: Scenario = async ({ check }) => {
     await app.stage("Requirements");
     const empty = app.field()!.placeholder;
     check(`stage 1 says on two lines what belongs there: ${JSON.stringify(empty)}`, empty === "Functional: what it must do\nNon-functional: how well it must do it");
-    await app.stage("Core entities");
+    await app.stage("Core Entities");
     check(`the others do not: ${app.field()!.placeholder}`, app.field()!.placeholder === "Your answer");
   });
 };
@@ -229,11 +229,12 @@ const smallest: Scenario = async ({ check }) => {
       if ((app.find(".chat") !== null) !== chat) await app.press(app.button("Chat"));
       const words = app.find(".foot .asks")!;
       check(`${width}: the question is on one line, cut with "...", and whole in its words and its tooltip: ${words.clientWidth} of ${words.scrollWidth}, ${words.getBoundingClientRect().height} high, "${words.textContent!.slice(0, 30)}"`, words.textContent === asks && words.title === asks && words.getBoundingClientRect().height < 30 && words.scrollWidth > words.clientWidth && words.clientWidth > 100 && app.page().getComputedStyle(words).textOverflow === "ellipsis");
-      const others = app.all(".foot button");
+      // The question itself is a button too, and the one that gives way.
+      const others = app.all(".foot button:not(.asks)");
       const squeezed = others.filter((each) => !isInside(each, app.find(".foot")!) || each.scrollWidth > each.clientWidth || each.getBoundingClientRect().height > 34 || each.getBoundingClientRect().right > words.getBoundingClientRect().left);
       check(`${width}: the ${others.length} buttons of the row do not give way for it: ${squeezed.map((each) => each.textContent).join() || "none does"}`, others.length === 5 && squeezed.length === 0);
     }
-    await app.stage("Core entities");
+    await app.stage("Core Entities");
     const now = (await app.kept()).questions[2]!;
     check(`it goes with the stage: "${app.find(".foot .asks")!.textContent}"`, app.find(".foot .asks")!.textContent === now);
     await app.view("Both");
@@ -244,7 +245,7 @@ const smallest: Scenario = async ({ check }) => {
     if (app.find(".chat")) await app.press(app.button("Chat"));
     await app.view("Canvas");
     fails = true;
-    await app.stage("Deep dives");
+    await app.stage("Deep Dives");
     await until("line", () => app.line() !== "");
     await b.hand.quiet();
     await b.hand.key("r");
@@ -270,10 +271,12 @@ const pressing: Scenario = async ({ check }) => {
     await answered(app);
     check(`two quick presses on "${SUBMIT}" send one request: ${sent(app)}`, sent(app) === 1 && !coming(app));
     check("the focus stays where it was", app.focused() === field);
+    await change(app);
     await app.view("Canvas");
     await app.press(named(app, SUBMIT)[0]!);
     await answered(app);
     check("from the row at the bottom it does the same", sent(app) === 2);
+    await app.stage("Core Entities");
     await app.press(named(app, SOLVE)[0]!);
     check(`"${SOLVE}" asks for a guess first, and sends nothing yet`, app.find(".guess textarea") !== null && sent(app) === 2);
     await app.press(app.button("Cancel", ".guess"));
@@ -281,15 +284,14 @@ const pressing: Scenario = async ({ check }) => {
   });
 };
 
-/** Words of 4.5 to 1, and shapes of 3 to 1, on a light board and on a dark one. */
+/** Words of 4.5 to 1, and shapes of 3 to 1, on a light page and on a dark one. */
 const colours: Scenario = async ({ check }) => {
-  const app = await inApp(SIZES[0], "attempt=6", reviewed);
-  await during(check, app, async () => {
-    const b = await app.open("News feed");
-    for (const open of ["System design", "Requirements", "API and interfaces"]) {
-      await app.stage(open);
-      for (let n = 0; n < 2; n++) {
-        const look = app.page().document.documentElement.classList.contains("light") ? "light" : "dark";
+  for (const look of ["light", "dark"]) {
+    const app = await inApp(SIZES[0], `attempt=6&theme=${look}`, reviewed);
+    await during(check, app, async () => {
+      await app.open("News feed");
+      for (const open of ["System Design", "Requirements", "API Design"]) {
+        await app.stage(open);
         const style = (on: Element) => app.page().getComputedStyle(on);
         const words = [...app.all(".stages .number, .stages .name, .document .stage h2 button, .document .stage h2 .number, .document .reviewed, .document .written, .document .stage.open > p, .foot button, .document .do button")];
         const faint = words.map((each) => [each, contrast(colour(style(each).color), ground(app, each))] as const).filter(([, is]) => is < 4.5);
@@ -300,12 +302,9 @@ const colours: Scenario = async ({ check }) => {
         const chip = app.find('.stages [aria-current="step"]')!;
         const [top, side] = [contrast(ground(app, chip), ground(app, chip.closest(".stage-bar"))), contrast(ground(app, app.find(".stage.open h2 button")), ground(app, app.find(".document")))];
         check(`${look}, ${open}: the open stage stands out from what is around it, ${top.toFixed(1)} and ${side.toFixed(1)} to 1`, top >= 3 && side >= 3);
-        await app.press(app.button(look === "light" ? "Dark board" : "Light board"));
-        await b.hand.quiet();
-        await until("other look", () => app.page().document.documentElement.classList.contains("light") !== (look === "light"));
       }
-    }
-  });
+    });
+  }
 };
 
 export const METHOD: Readonly<Record<string, Scenario>> = { method: inTurn(marking, standing, smallest, pressing, colours) };

@@ -54,6 +54,9 @@ export function groupColours(look: Look, depth: number): { fill: string; line: s
   return depth % 2 === 0 ? LOOKS[look].outer : LOOKS[look].inner;
 }
 
+/** The look whose ink this is. A piece is made in the ink of its board, and has its other colours by that. */
+export const lookOfInk = (ink: string): Look => (ink === LOOKS.dark.ink ? "dark" : "light");
+
 /** A stroke colour as `look` wants it: the look's ink when it is the other look's ink, else itself. */
 export function inkFor(look: Look, colour: string): string {
   const other = LOOKS[look === "dark" ? "light" : "dark"];

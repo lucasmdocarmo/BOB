@@ -2,11 +2,12 @@
 // What it must remember for that from one report to the next is here, and the brake.
 import { flushSync } from "react-dom";
 import { leadsNowhere } from "../pieces/attach.ts";
-import { noteOf, type El, type Point } from "../pieces/bob.ts";
+import { noteOf, roleOf, type El, type Point } from "../pieces/bob.ts";
 import { inkOver } from "../pieces/ink.ts";
 import { inkFor, lookOf, type Look } from "../pieces/look.ts";
 import { tidy, type Around } from "../pieces/tidy.ts";
 import { arrowEndFor } from "./arrowEnd.ts";
+import { carried, inPlace, relinked } from "./comments.ts";
 import { CaptureUpdateAction, iconFiles, mutateElement, newElementWith, settle, viewportCoordsToSceneCoords, type Editor, type PointerDownState } from "./editor.ts";
 import { NOTHING_SELECTED, NOT_DRAWING, abandoned, areDuplicates, aroundOf, ended, endsOf, holdersOf, inInk, isBusy, isUnseen, mended, pointsAt, samePlace, selecting, without, type Arrow, type Elements, type State } from "./elements.ts";
 import { ledAnew, ledClear } from "./leading.ts";
@@ -49,6 +50,8 @@ export function correctionsFor(editor: Editor) {
   let inked: Look | null = null;
   /** What `tidy` read when it last found nothing. */
   let clean = "";
+  /** The fills of the outlines as `tidy` saw them last. Null before that: those of an opened board are no news. */
+  let fills: ReadonlyMap<string, string> | null = null;
   /** The drawing in which `leadRound` last found nothing. */
   let led: number | null = null;
   let corrections = 0;
@@ -258,11 +261,18 @@ export function correctionsFor(editor: Editor) {
     editor.updateScene({ appState: {}, captureUpdate: CaptureUpdateAction.NEVER });
   };
 
+  /** The outlines that the learner has filled anew since the rules last looked: the names in them go by that. */
+  const refilledIn = (elements: Elements): ReadonlySet<string> => {
+    const had = fills;
+    fills = new Map(elements.flatMap((e) => (roleOf(e as El) === "outline" ? [[e.id, e.backgroundColor] as const] : [])));
+    return new Set([...fills].flatMap(([id, fill]) => ((had?.get(id) ?? fill) !== fill ? [id] : [])));
+  };
+
   /** The body decides: icons, captions, tags, arrows and the order follow. */
   const mend = (elements: Elements, state: State, version: number): boolean => {
     const now = `${version}:${state.viewBackgroundColor}:${state.activeTool.type}`;
     if (now === clean) return false;
-    const found = tidy(elements, { ...aroundOf(state), anew: isAnew });
+    const found = tidy(elements, { ...aroundOf(state), anew: isAnew, refilled: refilledIn(elements) });
     isAnew = false;
     const wrong = found.fixes.length > 0 || found.order !== null;
     if (wrong) correct({ elements: ledAnew(editor, mended(elements, found)) });
@@ -314,6 +324,7 @@ export function correctionsFor(editor: Editor) {
       const { bob: _, ...rest } = e.customData ?? {};
       Object.assign(e, { customData: rest });
     }
+    relinked(came, lookOf(state.viewBackgroundColor));
     // With the button down it is a copy made by dragging with Alt.
     if (state.cursorButton === "down" || areDuplicates(came, before)) return;
     const ink = inkOver(next, lookOf(state.viewBackgroundColor));
@@ -324,6 +335,8 @@ export function correctionsFor(editor: Editor) {
   const reported = (elements: Elements, state: State, version: number): boolean => {
     isDone = false;
     rest();
+    // Here and not with the pointer: Excalidraw has moved the pieces by now.
+    if (isHeld || atKey) safely(() => carried(editor), undefined);
     unhide();
     unhide = () => {};
     // Before a rule brings icons that Excalidraw does not read by itself.
@@ -388,14 +401,20 @@ export function correctionsFor(editor: Editor) {
       takeLastMove();
     }, undefined),
     over: () => safely(() => {
+      const isMoving = isHeld;
       isHeld = false;
       tighten();
       arrowEnd.landed(seenAt);
       release();
-      const next = press && ledClear(editor, [...press.originalElements.values()]);
+      if (isMoving) carried(editor);
+      const led = press && ledClear(editor, [...press.originalElements.values()]);
+      const next = isMoving ? (withCommentsOn(led) ?? led) : led;
       if (next) editor.updateScene({ elements: next });
     }, undefined),
   };
+
+  /** What a move has come to, with the comments where they belong by then: one step with it. Null when they are there. */
+  const withCommentsOn = (led: Elements | null | undefined) => inPlace(led ?? editor.getSceneElementsIncludingDeleted(), editor.getAppState());
 
   /**
    * An arrow key, before Excalidraw hears of it and when it has heard that it is let go of. It moves things in place, so what is
@@ -410,7 +429,9 @@ export function correctionsFor(editor: Editor) {
       rest();
       const before = atKey;
       atKey = null;
-      return before ? safely(() => ledClear(editor, before) ?? undefined, undefined) : undefined;
+      if (!before) return undefined;
+      const led = safely(() => ledClear(editor, before), null);
+      return safely(() => withCommentsOn(led), null) ?? led ?? undefined;
     },
   };
 

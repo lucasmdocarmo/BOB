@@ -48,6 +48,7 @@ The aim stays the same: understand system design well enough to talk about it in
 - In an attempt, **"Teach me this stage"** takes the place of "Solve this stage". It opens the chapter of that stage. First it asks what the learner would do, in one line that can be skipped, as now. **(Call)** The guess then stands at the end of the chapter, beside the ways, so the learner can compare it. "What does Claude say to my guess?" is a button there and one request.
 - The lesson has a canvas of its own that cannot be changed. It takes the place of the learner's board, not a place beside it, because two canvases do not fit in the window. The learner's board is never touched. "Back to my drawing" returns to it.
 - Going to a lesson and back loses nothing: not the drawing, not the words, not an answer of Claude's that is still coming, and not the steps of Cmd+Z. Earlier versions, which open in the same place, do lose the last two today, so this is tried first.
+- **Changed on 28 and 29 December 2026:** the button is "Put this on my board". It works on any board, in a frame "BOB's answer" that grows from stage to stage; see `2026-12-28-sections-and-method-design.md`. The next point is how it was planned first.
 - **"Start from this drawing" (Call)** copies a step to the learner's board, only when that board is empty, in one undo step.
 
 ### The chapters

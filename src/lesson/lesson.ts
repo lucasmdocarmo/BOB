@@ -16,8 +16,12 @@ export type PieceAt = { key: string; entry: string; name: string; x: number; y: 
 export type Joint = { from: string; to: string; says: string; later?: true };
 /** `breaks` are the keys of what does not work in it. */
 export type Sketch = { pieces: PieceAt[]; joints: Joint[]; breaks?: string[] };
-/** What a step does to the drawing. `part` takes arrows away, and `settles` the "later" marks of these hard parts. */
-export type Growth = { add?: PieceAt[]; join?: Joint[]; part?: { from: string; to: string }[]; settles?: string[] };
+/**
+ * What a step does to the drawing. `part` takes arrows away, and `settles` the "later" marks of these hard parts. `change` gives a piece
+ * that is there another list, or a "later" mark: each comes with the step whose words speak of it.
+ */
+export type Growth = { add?: PieceAt[]; change?: Change[]; join?: Joint[]; part?: { from: string; to: string }[]; settles?: string[] };
+export type Change = { key: string; details?: string[]; later?: string };
 /** One stop on the way of a request. */
 export type Told = { from: string; to: string; says: string };
 
@@ -72,7 +76,7 @@ const sum = record({ title, lines: list(record({ says: line, work: line, is: num
 const stop = record({ from: id, to: id, says: line });
 const step = record({
   id, title, isNew: line, why: line, breaks: line, meets: ids, loses: maybe(ids), cards: ids,
-  grows: record({ add: maybe(list(piece)), join: maybe(list(joint)), part: maybe(list(record({ from: id, to: id }))), settles: maybe(ids) }),
+  grows: record({ add: maybe(list(piece)), change: maybe(list(record({ key: id, details: maybe(list(line)), later: maybe(id) }))), join: maybe(list(joint)), part: maybe(list(record({ from: id, to: id }))), settles: maybe(ids) }),
   path: list(stop),
 });
 const hard = record({
@@ -122,10 +126,10 @@ export function flowBy(parts: readonly Part[], at: number): Flow | null {
 }
 
 const joins = (a: Told | Joint | { from: string; to: string }, b: { from: string; to: string }): boolean => a.from === b.from && a.to === b.to;
-function grown({ pieces, joints }: Sketch, { add = [], join = [], part = [], settles = [] }: Growth): Sketch {
+function grown({ pieces, joints }: Sketch, { add = [], change = [], join = [], part = [], settles = [] }: Growth): Sketch {
   const isAgain = (next: Joint): boolean => part.some((gone) => joins(next, gone)) && joints.some((each) => joins(each, next));
   return {
-    pieces: [...pieces, ...add].map(({ later, ...rest }) => ({ ...rest, ...(later !== undefined && !settles.includes(later) && { later }) })),
+    pieces: [...pieces.map((each) => ({ ...each, ...change.find(({ key }) => key === each.key) })), ...add].map(({ later, ...rest }) => ({ ...rest, ...(later !== undefined && !settles.includes(later) && { later }) })),
     // One that goes and comes again only says something new. In its old place it also keeps its way.
     joints: [...joints.flatMap((each) => (part.some((gone) => joins(each, gone)) ? join.filter((next) => joins(each, next)) : [each])), ...join.filter((next) => !isAgain(next))],
   };
@@ -185,9 +189,9 @@ function wrongInJoints(joints: readonly Joint[], keys: ReadonlySet<string>): str
   const doubled = twice(joints.map(({ from, to }) => `${from} to ${to}`));
   return [...[...new Set(gone)].map((key) => `an arrow is joined to "${key}", which is not there.`), ...doubled.map((pair) => `there are two arrows from ${pair}: their words belong on one arrow.`)];
 }
-/** A path goes along the arrows, or back along one with an answer. */
+/** Every stop has an arrow of its own that points its way: its number stands on that arrow. */
 const wrongInPath = (path: readonly Told[], { joints }: Sketch): string[] =>
-  path.filter((each) => !joints.some((joint) => joins(joint, each) || joins(joint, { from: each.to, to: each.from }))).map(({ from, to }) => `its path goes from ${from} to ${to}, where no arrow is.`);
+  path.filter((each) => !joints.some((joint) => joins(joint, each))).map(({ from, to }) => `its path goes from ${from} to ${to}, where no arrow is.`);
 function wrongInSketch({ pieces, joints, breaks = [] }: Sketch): string[] {
   const keys = new Set(pieces.map(({ key }) => key));
   return [
@@ -207,16 +211,17 @@ function wrongInSteps(lesson: Lesson): string[] {
   let drawing: Sketch = { pieces: [], joints: [] };
   for (const [n, { id: at, grows, path, meets, loses = [] }] of stepsOf(lesson).entries()) {
     const say = (fault: string) => found.push(`Step ${at}: ${fault}`);
-    const { add = [], join = [], part: gone = [], settles = [] } = grows;
+    const { add = [], change = [], join = [], part: gone = [], settles = [] } = grows;
     if (n > 0 && add.length > 2) say(`it has ${add.length} new pieces, and two are the most.`);
     const had = new Set(drawing.pieces.map(({ key }) => key));
     for (const { key } of add) if (had.has(key)) say(`the key "${key}" is there already.`);
     for (const each of gone) if (!drawing.joints.some((joint) => joins(joint, each))) say(`it takes away an arrow from ${each.from} to ${each.to}, which is not there.`);
-    for (const { later } of add) if (later !== undefined && !hards.has(later)) say(`"${later}" is to come later, and is no hard part.`);
+    for (const { key } of change) if (!had.has(key)) say(`it changes "${key}", which is not there.`);
+    for (const { later } of [...add, ...change]) if (later !== undefined && !hards.has(later)) say(`"${later}" is to come later, and is no hard part.`);
     for (const each of settles) if (!hards.has(each)) say(`it settles "${each}", which is no hard part.`);
 
     drawing = grown(drawing, grows);
-    wrongInPieces(add).forEach(say);
+    wrongInPieces(drawing.pieces.filter(({ key }) => [...add, ...change].some((each) => each.key === key))).forEach(say);
     twice(add.map(({ key }) => key)).forEach((key) => say(`the key "${key}" is there twice.`));
     const touched = drawing.joints.filter((joint) => join.some((each) => joins(each, joint)));
     wrongInJoints(touched, new Set(drawing.pieces.map(({ key }) => key))).forEach(say);

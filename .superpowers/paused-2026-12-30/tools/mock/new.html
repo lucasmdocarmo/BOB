@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><script src="rough.js"></script>
+<style>
+@font-face{font-family:CS;src:url(c1.woff2)}@font-face{font-family:CS2;src:url(c2.woff2)}@font-face{font-family:CS3;src:url(c3.woff2)}@font-face{font-family:CS4;src:url(c4.woff2)}
+*{box-sizing:border-box}body{margin:0;width:1600px;height:1139px;zoom:2;background:#17181a;color:#ececee;font:14px/1.45 -apple-system,system-ui;overflow:hidden;position:relative}
+.bar{height:50px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #303236}.bar b{font-size:16px}.sp{flex:1}
+.b{padding:6px 12px;border:1px solid #3c3e43;border-radius:8px;background:#26282b}
+.row{height:44px;display:flex;gap:5px;padding:5px 8px;border-bottom:1px solid #303236}.row div{flex:1 1 auto;display:flex;align-items:center;justify-content:center;border-radius:7px;background:#26282b;font-size:14px;white-space:nowrap;gap:6px}.row .on{background:#2563d9;font-weight:700}
+.ok{color:#5fd38a}
+.mid{position:absolute;top:94px;bottom:44px;left:0;right:0;display:flex}
+.L{width:270px;border-right:1px solid #303236;padding:10px;display:flex;flex-direction:column;gap:8px}
+.C{flex:1;background:#fff;position:relative;color:#1e1e1e;overflow:hidden}
+.R{width:300px;border-left:1px solid #303236;padding:12px;display:flex;flex-direction:column;gap:12px}
+.grip{position:absolute;top:14%;width:6px;height:64px;border-radius:3px;background:#8a8d94;z-index:5}
+.sec{border:1px solid #303236;border-radius:9px;padding:9px 11px}.sec .m{float:right;font-size:12px}
+.open{border:2px solid #2563d9;padding:0}.open h4{margin:0;background:#2563d9;padding:7px 11px;font-size:14px}.open div{padding:9px 11px}
+.soft{color:#b3b5bb;font-size:13px}
+.big{display:flex;gap:8px}.big span,.sb{flex:1;text-align:center;font-weight:700;font-size:15px;color:#fff;border-radius:9px;padding:11px 4px}
+.bl{background:#2563d9}.or{background:#b85309}
+.you{align-self:flex-end;background:#2b3a55;border-radius:12px 12px 3px 12px;padding:8px 12px;font-weight:600}
+.card{border:1px solid #3c3e43;border-radius:10px;padding:11px;background:#1f2124}
+.card .acts{display:flex;gap:7px;margin-top:10px}.card .acts span{border-radius:7px;padding:6px 11px;font-weight:600;font-size:13px;background:#303338}
+.foot{position:absolute;bottom:0;left:0;right:0;height:44px;border-top:1px solid #303236;display:flex;align-items:center;padding:0 12px;gap:4px}.foot span{padding:5px 12px;border-radius:7px}.foot .on{background:#303338;font-weight:700}
+svg{position:absolute;left:0;top:0}svg text{font-family:CS,CS2,CS3,CS4,monospace}
+.tools{position:absolute;top:12px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:#fff;border:1px solid #dcdde2;border-radius:10px;padding:5px 8px;box-shadow:0 1px 5px #0002;color:#444;font-size:13px}.tools span{padding:4px 9px;border-radius:7px}.tools .on{background:#e3e2fe}
+.teach{position:absolute;right:16px;bottom:16px;width:600px;background:#1f2124;color:#ececee;border-radius:14px;box-shadow:0 8px 30px #0005;overflow:hidden}
+.teach .h{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid #3c3e43;font-weight:700;font-size:16px}.teach .p{padding:14px 16px;font-size:15px}
+.teach .p p{margin:0 0 10px}.teach .f{display:flex;gap:8px;padding:12px 16px;border-top:1px solid #3c3e43;align-items:center}.teach .f span{padding:7px 14px;border-radius:8px;background:#303338;font-weight:600}
+.leg{position:absolute;left:14px;bottom:12px;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:#333;width:760px}.leg i{display:inline-block;width:13px;height:13px;border-radius:3px;border:2px solid;margin-right:5px;vertical-align:-2px}
+</style>
+<div class="bar"><span class="soft">Boards</span><b>Cloud File Storage and Sync (Dropbox)</b><span class="soft">Saved</span><span class="sp"></span><span class="b">Pieces</span><span class="b">Hide comments</span><span class="b">Dark board</span><span class="b"><b style="font-size:14px">Drawn</b> &nbsp;Icons</span><span class="b">Chat</span></div>
+<div class="row" id="row"></div>
+<div class="mid"><div class="L"><div class="sec"><span class="m ok">Ready</span><b>3 - Core Entities</b></div><div class="sec"><span class="m ok">Ready</span><b>4 - API Design</b></div><div class="sec"><span class="m ok">Ready</span><b>5 - Data Flow</b><div class="soft" style="margin-top:4px">1. The client cuts the file into chunks. 2. It asks which chunks are missing...</div></div>
+<div class="sec open"><h4>6 - System Design <span style="float:right;font-size:12px">Solved</span></h4><div>Draw the parts and the links between them. Name each store and what it holds.</div><div style="padding-top:0"><b>Enough:</b> 8 to 10 parts, with one line on the job of each.</div><div style="padding-top:0" class="soft">Metadata service: checks membership and writes each new version.<br>Cache: folder lists and members, so most reads spare the database.<br>Change queue: tells the others later, so nobody waits.</div></div>
+<div class="sec"><b>7 - Enhancements</b></div><div class="sec"><b>8 - Deep Dives</b></div><div class="sec"><b>9 - Any Questions?</b></div><span class="sp"></span><div class="big"><span class="bl">Teach Me</span><span class="or">Submit Answer</span></div></div>
+<div class="C"><svg id="s" width="1030" height="1001"></svg><div class="tools"><span class="on">Select</span><span>Box</span><span>Diamond</span><span>Circle</span><span>Arrow</span><span>Line</span><span>Pen</span><span>Text</span><span>Eraser</span></div><div class="leg" id="leg"></div><div id="teach"></div></div>
+<div class="R" id="R"></div><div class="grip" style="left:267px"></div><div class="grip" style="right:297px"></div></div>
+<div class="foot"><span>Document</span><span class="on">Both</span><span>Canvas</span></div>
+<script>
+const teach=location.search.includes("teach");
+const names=["Requirements","Back of The Envelope","Core Entities","API Design","Data Flow","System Design","Enhancements","Deep Dives","Any Questions?"];
+row.innerHTML=names.map((n,i)=>`<div class="${i==5?"on":""}">${i+1} - ${n}${i<5?' <span class="ok">&#10003;</span>':""}</div>`).join("");
+const F={client:["#1f5fcc","#dfeaff","Clients"],net:["#7a3fc4","#efe5ff","Entry and network"],svc:["#1f7a39","#dcf4e2","Services and workers"],db:["#b85309","#ffe8d2","Databases and files"],cache:["#c02f3c","#ffe0e3","Cache"],msg:["#8a6d00","#fff1b8","Queues and logs"]};
+leg.innerHTML=Object.values(F).map(f=>`<span><i style="border-color:${f[0]};background:${f[1]}"></i>${f[2]}</span>`).join("");
+const P={client:["Client app","Client",40,270,"client"],gw:["API gateway","Entry",300,270,"net"],meta:["Metadata service","Service",560,270,"svc"],db:["Metadata DB","SQL database",830,96,"db","cyl"],cache:["Cache","Redis",830,268,"cache","cyl"],q:["Change queue","Apache Kafka",560,440,"msg","tube"],note:["Notification service","Real-time gateway",300,440,"net"],work:["Background workers","Worker",830,440,"svc"],blob:["Blob storage","Amazon S3",40,610,"db","cyl"]};
+const A={c_g:[[200,310],[300,310],"metadata",250,298],g_m:[[460,310],[560,310],"signed in",510,298],m_d:[[720,292],[775,292],[775,138],[830,138],"write version",775,215],m_c:[[720,326],[830,326],"look up",775,346],m_q:[[640,350],[640,440],"commit event",640,398,1],q_n:[[560,480],[460,480],"new event",510,468,1],n_c:[[300,480],[160,480],[160,350],"something changed",208,498,1],c_b:[[90,350],[90,610],"chunks",90,560],q_w:[[720,480],[830,480],"jobs",775,468,1],w_d:[[990,480],[1014,480],[1014,138],[990,138],"clean",1000,215,1],w_b:[[910,520],[910,652],[200,652],"delete old chunks",560,652,1]};
+const lit=teach?["meta","db","m_d"]:null, svg=document.getElementById("s"), rc=rough.svg(svg), NS="http://www.w3.org/2000/svg";
+const dim=(k,g)=>{if(lit&&!lit.includes(k))g.setAttribute("opacity",".16")};
+const T=(g,x,y,t,o={})=>{const e=document.createElementNS(NS,"text");e.setAttribute("x",x);e.setAttribute("y",y);e.setAttribute("text-anchor",o.a||"middle");e.setAttribute("font-size",o.s||16);e.setAttribute("fill",o.c||"#1e1e1e");e.textContent=t;g.appendChild(e);return e};
+const G=()=>svg.appendChild(document.createElementNS(NS,"g"));
+let seed=3;const O=o=>({roughness:2,strokeWidth:2,seed:seed++,...o});
+for(const [k,a] of Object.entries(A)){const g=G();const pts=a.filter(Array.isArray);const [t,x,y,later]=a.filter(v=>!Array.isArray(v));const on=lit?.includes(k);
+ const r=12;let d=`M${pts[0]}`;for(let i=1;i<pts.length-1;i++){const u=(p,q)=>{const l=Math.hypot(q[0]-p[0],q[1]-p[1]);return[p[0]+(q[0]-p[0])*r/l,p[1]+(q[1]-p[1])*r/l]};d+=`L${u(pts[i],pts[i-1])}Q${pts[i]} ${u(pts[i],pts[i+1])}`}d+=`L${pts.at(-1)}`;
+ const st=on?"#1f5fcc":"#3b3b3b";g.appendChild(rc.path(d,O({roughness:1.1,stroke:st,strokeWidth:on?3:2,disableMultiStroke:!!later,...(later?{strokeLineDash:[8,7]}:{})})));
+ const [p,q]=pts.slice(-2),an=Math.atan2(q[1]-p[1],q[0]-p[0]);for(const s of[.45,-.45])g.appendChild(rc.line(q[0],q[1],q[0]-15*Math.cos(an+s),q[1]-15*Math.sin(an+s),O({roughness:.8,stroke:st})));
+ const e=T(g,x,y+5,t,{s:14,c:on?"#1f5fcc":"#333"});const w=t.length*7.9+8;const bg=document.createElementNS(NS,"rect");for(const[m,v]of Object.entries({x:x-w/2,y:y-8,width:w,height:17,fill:"#fff"}))bg.setAttribute(m,v);if(k!="c_g"&&k!="g_m"&&k!="q_n"&&k!="q_w")g.insertBefore(bg,e);dim(k,g)}
+for(const [k,[n,kind,x,y,f,sh]] of Object.entries(P)){const g=G(),[c,bg]=F[f],w=160,h=80,o=O({stroke:c,fill:bg,fillStyle:"solid"});
+ if(sh=="cyl"){g.appendChild(rc.path(`M${x} ${y+12}C${x} ${y-4} ${x+w} ${y-4} ${x+w} ${y+12}V${y+h-10}C${x+w} ${y+h+6} ${x} ${y+h+6} ${x} ${y+h-10}Z`,o));g.appendChild(rc.path(`M${x} ${y+12}C${x} ${y+28} ${x+w} ${y+28} ${x+w} ${y+12}`,O({stroke:c})))}
+ else if(sh=="tube"){g.appendChild(rc.path(`M${x+12} ${y}H${x+w-12}C${x+w+4} ${y} ${x+w+4} ${y+h} ${x+w-12} ${y+h}H${x+12}C${x-4} ${y+h} ${x-4} ${y} ${x+12} ${y}Z`,o));g.appendChild(rc.path(`M${x+w-12} ${y}C${x+w-28} ${y} ${x+w-28} ${y+h} ${x+w-12} ${y+h}`,O({stroke:c})))}
+ else g.appendChild(rc.rectangle(x,y,w,h,o));
+ const dx=sh=="tube"?-8:0,dy=sh=="cyl"?10:0,ws=n.split(" ");const two=n.length>17;
+ if(two){T(g,x+80+dx,y+26+dy,ws[0]);T(g,x+80+dx,y+45+dy,ws.slice(1).join(" "));T(g,x+80+dx,y+65+dy,kind,{s:13,c:"#444"})}else{T(g,x+80+dx,y+36+dy,n);T(g,x+80+dx,y+57+dy,kind,{s:13,c:"#444"})}dim(k,g)}
+const say=(x,y,ls,line)=>{const g=G();g.appendChild(rc.line(...line,O({roughness:1,strokeWidth:1,stroke:"#6b6f78"})));ls.forEach((l,i)=>T(g,x,y+i*17,l,{a:"start",s:14,c:"#5b5f68"}));if(lit)g.setAttribute("opacity",".16")};
+say(4,436,["files","skip your","services"],[66,452,86,462]);
+say(560,232,["keeps no data itself"],[640,238,640,266]);
+say(560,560,["nobody waits for this"],[640,545,640,524]);
+[["1 - Requirements",["Upload, sync, share, restore.","99% of changes arrive in 5 s."]],["2 - Back of The Envelope",["3,500 changes a second at peak.","55 Gbps of uploads at peak."]],["3 - Core Entities",["User, Device, Namespace, File,","Version, Chunk, ChangeLog."]],["4 - API Design",["Start upload, send a chunk,","commit, list changes, restore."]]].forEach(([h,l],i)=>{const g=G(),x=24+i*250,y=760;g.appendChild(rc.rectangle(x,y,236,112,O({roughness:1.4,stroke:"#9a7420",fill:"#fff8e1",fillStyle:"solid"})));T(g,x+12,y+27,h,{a:"start",s:14.5});l.forEach((t,j)=>T(g,x+12,y+52+j*19,t,{a:"start",s:12,c:"#444"}));T(g,x+224,y+101,"more",{a:"end",s:12,c:"#1f5fcc"});if(lit)g.setAttribute("opacity",".16")});
+if(teach){const c=document.createElementNS(NS,"circle");for(const[m,v]of Object.entries({cx:775,cy:176,r:9,fill:"#1f5fcc",stroke:"#fff","stroke-width":3}))c.setAttribute(m,v);svg.appendChild(c);
+ document.getElementById("teach").innerHTML=`<div class="teach"><div class="h">Teach Me: 6 - System Design<span class="sp"></span><span class="soft">Step 3 of 6</span></div><div class="p"><p><b style="font-size:17px">The database decides who was first</b></p><p>The metadata service writes the new version in one transaction. Either all of it is saved, or nothing is.</p><p><b>Why:</b> two devices can save the same file at the same moment. The database lets one through, and the other gets a conflict copy.</p><p style="margin:0" class="soft"><b>Theory:</b> this is strong consistency. You pay for it with some waiting time on each write.</p></div><div class="f"><span>Back</span><span class="bl" style="background:#2563d9">Next</span><span>Pause</span><span class="sp" style="background:none"></span><span>What if not?</span><span>Make it simpler</span></div></div>`;leg.style.display="none"}
+R.innerHTML=`<div class="you">Solved Stage 6: System Design</div><div>Three paths that grow apart: <b>metadata</b>, <b>files</b> and <b>signals</b>. All 9 pieces are connected.</div><div class="card"><b>BOB's answer: 9 pieces, 11 arrows</b><div class="ok" style="margin-top:4px">Applied</div><div class="acts"><span class="bl">Teach Me</span><span>Explain</span></div></div>${teach?'<div class="you">Teach me stage 6</div><div>Follow the blue dot on the canvas. You can stop at every step, and ask about it here.</div>':'<div class="soft">Press "Teach Me" to go through it step by step, or "Submit Answer" to have it checked.</div>'}<span class="sp"></span><div class="card soft">Ask about your design</div><div style="display:flex;gap:8px;align-items:center"><span class="b">Opus</span><span class="b">Standard</span><span class="sp"></span><span class="b" style="background:#2563d9;border:0;font-weight:700">Send</span></div>`;
+</script>

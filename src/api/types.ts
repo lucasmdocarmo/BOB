@@ -6,7 +6,7 @@ export type BoardSummary = {
   elements: number;
   updated_at: number;
   deleted_at: number | null;
-  attempt: { title: string; stage: number } | null; // the question it is an attempt at, and the open stage; null: a board of its own
+  attempt: { title: string; stage: number; finished: boolean } | null; // the question it is an attempt at, and the open stage; null: a board of its own
 };
 export type BoardFile = { file_id: string; mime: string; data_url: string };
 export type Board = { id: string; title: string; version: number; scene: string; files: BoardFile[] };
@@ -18,7 +18,6 @@ export type BoardSave =
   | { outcome: "set_aside"; version: number };
 export type Reason = "auto" | "shrunk" | "replaced" | "set_aside" | "before_restore";
 export type VersionSummary = { id: string; reason: Reason; elements: number; drawn_at: number; kept_at: number };
-export type VersionContent = { scene: string; files: BoardFile[] };
 export type IconPack = { id: string; name: string; icons: number; added_at: number | null }; // null: not added
 export type PackIcon = { id: string; name: string; svg: string };
 export type PackAdded = { pack: IconPack; skipped: string[] };
@@ -44,15 +43,19 @@ export type Settings = {
   effort: string;
   language: string;
   tone: string;
+  theme: string; // how the app looks
+  board: string; // how a new board begins to look
   credits_noted: boolean; // the learner has seen the note about usage credits
   models: Choice[];
   efforts: Choice[];
   languages: Choice[];
   tones: Choice[];
+  themes: Choice[];
+  boards: Choice[];
 };
 // A board as Claude is told of it. The ids (p1, g1, b1, c1) hold for one question; `element` is the canvas's own id, and Claude never sees it.
 export type Design = {
-  pieces: { id: string; element: string; label: string; technology: string | null; part: string; note: string; details: string[]; group: string | null }[];
+  pieces: { id: string; element: string; label: string; technology: string | null; part: string; note: string; details: string[]; group: string | null; comment?: string }[]; // comment: what BOB wrote beside it, and nobody else
   groups: { id: string; element: string; label: string; kind: string; note: string; group: string | null }[];
   drawn: { id: string; element: string; shape: string; label: string; group: string | null }[];
   links: { id: string; element: string; from: string; to: string; label: string; heads: "end" | "start" | "both" | "none"; later: boolean }[];
@@ -66,17 +69,31 @@ export type Edit =
   | { do: "remove"; of: string }
   | { do: "rename"; of: string; name: string }
   | { do: "swap"; of: string; part: string; kind: string }
-  | { do: "write"; text: string }; // a line for the document of the stage that the message is about
+  | { do: "write"; text: string } // a line for the document of the stage that the message is about
+  | { do: "comment"; of: string; text: string }; // a hint beside a piece. After all others, and with no reason: the learner is not asked about it
 export type Change = Edit & { why: string }; // the reason for it, "" without one
 export type Proposal = { edits: Change[]; dropped: number };
 export type ChatMessage = { id: string; role: "learner" | "claude"; text: string; parts: Record<string, string>; ended: Ended; stage: number | null; aim: Aim; ready: boolean | null; odd: boolean; proposal: Proposal | null; state: ProposalState | null; created_at: number };
-export type SendChat = { request_id: string; board_id: string; text: string; design: Design; about: AboutStage | null };
+export type SendChat = { request_id: string; board_id: string; text: string; design: Design; about: AboutStage | null; explains: boolean };
 /** A stage of an attempt, from 1, and what the learner wants to have about it. Null: the question is about the board alone. */
-export type AboutStage = { stage: number; aim: Aim; another: boolean }; // another: it is solved, and a different solution is wanted
-export type ChatReply = { messages: ChatMessage[]; left_out: number }; // the question and its answer, or none: stopped before the first word
+// another: it is solved, and a different solution is wanted. print: stands for the work that goes out with it, at most 64 characters.
+export type AboutStage = { stage: number; aim: Aim; another: boolean; print: string | null };
+export type ChatReply = { messages: ChatMessage[]; left_out: number; taught: boolean }; // the question and its answer, or none: stopped before the first word. taught: there are new steps for `teaching`
 export type ChatText = { request_id: string; text: string; again: boolean }; // again: all the text so far goes
 export type Difficulty = "easy" | "medium" | "hard";
-export type Attempt = { board_id: string; question: string; title: string; difficulty: Difficulty; brief: string; questions: string[]; stage: number; answers: { text: string; version: number; ready: boolean | null }[] };
-export type Aim = "ask" | "review" | "solve" | "compare";
-export type ChallengeSummary = { id: string; title: string; difficulty: Difficulty; brief: string; own: boolean; going: { board_id: string; stage: number } | null };
+/** One stage of an attempt. ready: the last verdict, and judged: the print of what it was about, null where BOB does not know. */
+export type Answer = { text: string; version: number; ready: boolean | null; solved: boolean; judged: string | null };
+export type Attempt = { board_id: string; question: string; title: string; difficulty: Difficulty; brief: string; questions: string[]; stage: number; answers: Answer[]; finished_at: number | null; compared: string | null }; // compared: the print of the last comparison
+export type Aim = "ask" | "review" | "solve" | "compare" | "teach"; // no message has "teach": the chat keeps what teaches as "ask"
+/** What the window draws of a step. things: a link can name a thing that has no card. */
+export type Scene =
+  | { is: "things"; things: { name: string; fields: string[] }[]; link: { from: string; to: string; words: string } | null }
+  | { is: "call"; from: string; to: string; asks: string; gets: string }
+  | { is: "flow"; from: string; to: string; words: string }
+  | { is: "lines"; lines: string[] };
+/** One step of Claude's. why, theory, if_not: "" where Claude gave none. show: ids of elements, which may be gone by now. */
+export type Step = { title: string; what: string; why: string; theory: string; if_not: string; show: string[]; scene: Scene | null };
+/** The steps that the library has for a stage. print: of the work that was taught, as it went out with `send_chat`. */
+export type Teaching = { stage: number; print: string | null; steps: Step[]; made_at: number };
+export type ChallengeSummary = { id: string; title: string; difficulty: Difficulty; brief: string; own: boolean; going: { board_id: string; stage: number; finished: boolean } | null };
 export type Guide = { stages: { covers: string[]; mistakes: string[] }[]; deep_dives: { title: string; covers: string[] }[] }; // the marking guide

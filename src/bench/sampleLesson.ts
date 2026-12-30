@@ -35,7 +35,7 @@ export const SAMPLE: Lesson = {
       { from: "shop", to: "rider", says: "\"The bike is yours.\"" },
     ], sketch: {
       pieces: [{ key: "rider", entry: "user", name: "Rider", x: 0, y: 0 }, { key: "shop", entry: "service", name: "Bike shop", x: 260, y: 0 }, { key: "pay", entry: "external-service", name: "Payment", x: 260, y: 200 }],
-      joints: [{ from: "rider", to: "shop", says: "take bike 7" }, { from: "shop", to: "pay", says: "5 euros" }],
+      joints: [{ from: "rider", to: "shop", says: "take bike 7" }, { from: "shop", to: "pay", says: "5 euros" }, { from: "pay", to: "shop", says: "paid" }, { from: "shop", to: "rider", says: "it is yours" }],
     } }, { is: "words", title: "What the ride tells us", lines: ["The rider waits from step 1 to step 4."], answers: [1] }],
     [
       { is: "step", step: { id: "first", title: "One service, one store", grows: start, isNew: "A service and its store.", why: "Somebody has to know who has which bike.", breaks: "Two riders can take one bike.",

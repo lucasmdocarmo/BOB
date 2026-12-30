@@ -162,7 +162,6 @@ test("where nothing is left it says so of all of them", () => {
   const left = (dropped, gone) => leftOut({ dropped, gone, left: 0 });
   assert.deepEqual(left(1, 0), ["BOB could not use it."]);
   assert.deepEqual(left(2, 0), ["BOB could not use them."]);
-  assert.deepEqual(left(0, 1), [`It does not fit this board: ${ONE}`]);
-  assert.deepEqual(left(0, 3), [`None of them fits this board: ${MORE}`]);
-  assert.deepEqual(left(1, 1), [`None of them fits this board: ${MORE}`], "two, of which BOB could not use one");
+  // One short line: all that is left to do is to discard it.
+  for (const [dropped, gone] of [[0, 1], [0, 3], [1, 1]]) assert.deepEqual(left(dropped, gone), ["This no longer fits your drawing."]);
 });

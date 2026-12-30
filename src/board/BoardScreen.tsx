@@ -1,49 +1,59 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { packs } from "../api/packs.ts";
 import { call, errorText } from "../api/tauri.ts";
-import type { Board, VersionContent } from "../api/types.ts";
+import type { Board, ChatMessage, Proposal } from "../api/types.ts";
 import type { Bob } from "../canvas/bob.ts";
+import { CommentsButton } from "../canvas/CommentsButton.tsx";
 import { focusOn, keepFocus } from "../canvas/field.ts";
-import { finishTyping, inTextField, keepKeys, onLayer } from "../canvas/scene.ts";
+import { finishTyping, keepKeys } from "../canvas/scene.ts";
 import type { OpenAttempt } from "../challenge/attempt.ts";
 import { Document, toField } from "../challenge/Document.tsx";
+import { Finished } from "../challenge/Finished.tsx";
 import { StageButtons, StageQuestion, ViewButtons, type StageActs } from "../challenge/Foot.tsx";
-import { canvasIn, DOCUMENT, layoutOf } from "../challenge/layout.ts";
+import { canvasIn, fitted, layoutOf, type Wants } from "../challenge/layout.ts";
 import { StageBar } from "../challenge/StageBar.tsx";
-import { asked } from "../challenge/stages.ts";
+import { pressing } from "../challenge/pressing.ts";
+import { asked, isWritten } from "../challenge/stages.ts";
 import { useAttempt } from "../challenge/useAttempt.ts";
+import { useStageState } from "../challenge/useStageState.ts";
+import { useWhy } from "../challenge/useWhy.ts";
 import { view, type View } from "../challenge/view.ts";
+import { widths } from "../challenge/widths.ts";
 import type { ToBoard } from "../chat/Answer.tsx";
 import { ChatPanel } from "../chat/ChatPanel.tsx";
 import { Guess, type Guessing } from "../chat/Guess.tsx";
 import { isHeldPress } from "../chat/keys.ts";
 import { showChat, useChatShown, useLayout } from "../chat/shown.ts";
+import { buttonOf, fits } from "../chat/picked.ts";
+import { useLighting } from "../chat/useLighting.ts";
 import { useAsking } from "../chat/useAsking.ts";
 import { useChat } from "../chat/useChat.ts";
-import { cameWords } from "../chat/words.ts";
+import { ANSWERED, cameWords } from "../chat/words.ts";
 import { RenameField } from "../home/Home.tsx";
 import { leaving } from "../leaving.ts";
-import { asSteps } from "../lesson/drawing.ts";
-import { hasLesson } from "../lesson/going.ts";
-import { isHeld } from "../lesson/keys.ts";
-import type { Sketch } from "../lesson/lesson.ts";
+import { PUT, answerOf, drawingsOf, isAnswered, isThere, notIn } from "../lesson/answer.ts";
+import { LESSONS, hasLesson } from "../lesson/going.ts";
+import type { Lesson } from "../lesson/lesson.ts";
 import { OverBoard } from "../lesson/OverBoard.tsx";
 import { withoutNotes, type El } from "../pieces/bob.ts";
 import { settled } from "../saving/settle.ts";
 import type { Snapshot } from "../saving/saver.ts";
 import { canBeLost, isSafe } from "../saving/worse.ts";
+import { TeachMe } from "../teach/Teach.tsx";
+import { useTeaching } from "../teach/useTeaching.ts";
+import { Edge } from "../ui/Edge.tsx";
 import { RenderGuard } from "../ui/RenderGuard.tsx";
+import { Aside, NOT_PUT, asideWords } from "./Aside.tsx";
 import { OnceWordsAreSaved, StateOfBoth, UnsavedOfBoth } from "./SavingOfBoth.tsx";
-import { VersionsPanel } from "./VersionsPanel.tsx";
 import { later, useBoardSaving } from "./useBoardSaving.ts";
+import { useEnding } from "./useEnding.ts";
+import { useKept } from "./useKept.ts";
 import { useNotes } from "./useNotes.ts";
 import { useLook, useStyle } from "./useLook.ts";
 
-// Excalidraw is large: it is loaded when the first board opens, not with Home. An earlier version shows on the canvas
-// alone: nothing of BOB's works on it.
-const Canvas = lazy(() => import("../canvas/Canvas.tsx"));
+// Excalidraw is large: it is loaded when the first board opens, not with Home.
 const Workspace = lazy(() => import("./Workspace.tsx"));
 
 /**
@@ -76,7 +86,10 @@ async function fetched(id: string, attempt: OpenAttempt): Promise<Board> {
   return board;
 }
 
-export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }): ReactNode {
+/** The lesson's words would make an answer longer than the library takes. */
+const NO_ROOM = "The lesson's answer does not fit here: a stage can have at most 10,000 characters. Nothing was added. Make your answer shorter, then put it on your board again.";
+
+export function BoardScreen({ id, onHome, onOpen }: { id: string; onHome: () => void; /** Opens another board. */ onOpen: (id: string) => void }): ReactNode {
   // The board as the canvas was given it. A new object, and a new number, for every fresh canvas.
   const [board, setBoard] = useState<Board | null>(null);
   const [shown, setShown] = useState(0);
@@ -93,13 +106,8 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   // Where the learner was going when not everything could be put in safety. The question shows while this is set.
   const [asking, setAsking] = useState<(() => void) | null>(null);
   const [broken, setBroken] = useState(false);
-  const [panel, setPanel] = useState(false);
-  // The earlier version that is looked at, in place of the board, on a canvas without a saver.
-  const [looking, setLooking] = useState<{ id: string; content: VersionContent } | null>(null);
-  // Counts what was asked to be shown: an answer that arrives after a newer asking is not shown.
-  const wanted = useRef(0);
   const saving = useBoardSaving(board, snapshot);
-  const { saver, state, savedAt } = saving;
+  const { saver, state, now, savedAt } = saving;
   // The question that this board is an attempt at, if there is one. Nor is that a state of this screen, for the same reason as the
   // chat below: only whether there is one, and what the library refused of it.
   const attempt = useAttempt(id);
@@ -108,27 +116,46 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   const wantedView = useSyncExternalStore(view.watch, view.get);
   /** Of the open stage, while the document shows. */
   const field = useRef<HTMLTextAreaElement>(null);
-  const style = useStyle(looking ? null : bob);
-  const look = useLook((looking?.content ?? board)?.scene ?? "", looking ? null : bob);
+  const style = useStyle(bob);
+  const look = useLook(board?.scene ?? "", bob);
   const nameButton = useRef<HTMLButtonElement>(null);
   const focusName = useRef(false);
-  // The chat goes on while its panel makes way for Earlier versions. It is no state of this screen: with every word that
-  // comes the canvas would be drawn anew.
+  // The chat goes on while its panel is hidden. It is no state of this screen: with every word that comes the canvas would be
+  // drawn anew.
   const chat = useChat(id);
   const wantsChat = useChatShown();
   /** Whether the learner has anything on the board, also what Claude cannot be told of. */
   const isDrawnOn = () => withoutNotes((JSON.parse(snapshot?.().scene || "{}") as { elements?: El[] }).elements ?? []).length > 0;
-  const asker = useAsking(chat, bob, attempt, isDrawnOn);
-  const { applied: noteApplied, flush: putNotes } = useNotes(id, bob, chat, attempt, busy === 0 && asking === null && !looking && !broken);
-  // What stands beside the canvas is there from the start, so that the canvas opens in the size it keeps. An earlier version has
-  // none of it, nor has a board that cannot be read. When the drawing breaks the document stays, beside what says so: its words
-  // can still be read, written and saved.
-  const isBoard = !looking && (board !== null || !error);
+  /** The chat shows, and moves nobody. */
+  const bringChat = () => {
+    calledChat.current = false;
+    showChat(true);
+  };
+  const [why, sayWhy] = useWhy(attempt, bob, chat);
+  const goToMessage = (message: string) => {
+    bringChat();
+    setGoTo({ message });
+  };
+  const asker = useAsking(chat, bob, attempt, { isDrawnOn, say: sayWhy, toChat: bringChat, goTo: goToMessage });
+  const lighting = useLighting(chat, attempt);
+  const teacher = useTeaching(id, attempt, chat, asker);
+  /** The button that opened the window that teaches. */
+  const teachButton = useRef<HTMLElement | null>(null);
+  const states = useStageState(attempt, bob);
+  // Nor while BOB asks which of two drawings stays: a note would go away with the one that does not.
+  const { applied: noteApplied, flush: putNotes, another: noteAnother } = useNotes(id, bob, chat, attempt, busy === 0 && asking === null && !broken && state.name !== "conflict");
+  /** The same as `broken`, at once: a drawing that broke takes no note, and would only seem to have it. */
+  const isBroken = useRef(false);
+  // What stands beside the canvas is there from the start, so that the canvas opens in the size it keeps. A board that cannot be
+  // loaded has none of it. When the drawing breaks the document stays, beside what says so: its words can still be read, written
+  // and saved.
+  const isBoard = board !== null || !error;
   const isWorking = isBoard && !broken;
   const isAttempt = isBoard && reading === "ready";
-  const at = useLayout({ view: !isAttempt ? "canvas" : broken ? "both" : wantedView, chat: isWorking && wantsChat, versions: panel });
+  const wants: Wants = { view: !isAttempt ? "canvas" : broken ? "both" : wantedView, chat: isWorking && wantsChat };
+  const { at, wide } = useLayout(wants);
   const isChat = at.chat !== "gone";
-  const { covered, coveredLeft } = canvasIn(innerWidth, at);
+  const { covered, coveredLeft } = canvasIn(innerWidth, at, wide);
   /** The row at the bottom. Beside a drawing that broke there is nothing to choose, nor to ask about. */
   const hasFoot = isAttempt && !broken;
   // Whether the palette shows: the learner's choice, and at first whether the canvas has room for it. Below 730px
@@ -151,8 +178,22 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   const question = useSyncExternalStore(attempt.watch, () => attempt.get().attempt?.question);
   const canTeach = question !== undefined && hasLesson(question);
   const [teaching, setTeaching] = useState<Guessing | null>(null);
+  /** What the lesson would put on the board. Without it, a lesson that cannot be read says so when it is opened. */
+  const taught = useRef<Lesson | null>(null);
+  useEffect(() => {
+    let isWanted = true;
+    if (canTeach) LESSONS[question]?.().then((read) => isWanted && (taught.current = read), () => {});
+    return () => {
+      isWanted = false;
+      taught.current = null;
+    };
+  }, [canTeach, question]);
+  /** The message that the learner goes to in the chat. */
+  const [goTo, setGoTo] = useState<{ message: string } | null>(null);
   /** The lesson that lies over the board. */
-  const [lesson, setLesson] = useState<{ chapter: number; guess: string } | null>(null);
+  const [lesson, setLesson] = useState<{ chapter: number; guess: string; isSolving: boolean } | null>(null);
+  /** The stage that the lesson was to solve, when the learner came back without its answer. */
+  const [unput, setUnput] = useState<number | null>(null);
   useEffect(() => {
     if (!isChat) setGuessing(null);
   }, [isChat]);
@@ -170,21 +211,21 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
     },
     [attempt, noteApplied],
   );
-  // Neither an earlier version nor a board that broke has a chat to read the answer in.
+  // A board that broke has no chat to read the answer in.
   useEffect(() => {
-    if (looking || broken) chat.stop();
-  }, [looking, broken, chat]);
+    if (broken) chat.stop();
+  }, [broken, chat]);
 
   const show = useCallback((next: Board) => {
-    wanted.current += 1;
-    setLooking(null);
     setBoard(next);
     setShown((n) => n + 1);
     setSnapshot(null);
     setTitle(next.title);
+    isBroken.current = false;
     setBroken(false);
     setError("");
   }, []);
+  const kept = useKept(id, { board, state, savedAt, isBroken: broken, show, fail: setError });
 
   useEffect(() => {
     // React's development mode runs this twice: only the answer to the second asking is shown.
@@ -198,13 +239,15 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
     };
   }, [id, attempt, show]);
 
-  /** Shows the board as the library has it now, on a fresh canvas. If it cannot be loaded, what shows now stays. */
+  /** Shows the board as the library has it now, on a fresh canvas. If it cannot be loaded, what shows now stays, and it gives false. */
   const loadAgain = useCallback(async () => {
     setBusy((n) => n + 1);
     try {
       show(await fetched(id, attempt));
+      return true;
     } catch (e) {
       setError(errorText(e));
+      return false;
     } finally {
       setBusy((n) => n - 1);
     }
@@ -220,7 +263,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
       try {
         await finishTyping();
         // A note that waited for a moment without drawing is saved with the board. The canvas tells of it a moment later.
-        if (putNotes()) await new Promise<void>((done) => setTimeout(done));
+        if (!isBroken.current && now.current.name !== "conflict" && putNotes()) await new Promise<void>((done) => setTimeout(done));
         const made = saver.current;
         const safe = await Promise.all([!made || settled(made.flush, 5000, later), settled(attempt.flush, 5000, later)]);
         const yes = safe.every(Boolean);
@@ -230,7 +273,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
         setBusy((n) => n - 1);
       }
     },
-    [saver, attempt, putNotes],
+    [saver, attempt, putNotes, now],
   );
   const go = useCallback(
     (to: () => void) =>
@@ -275,58 +318,19 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
     );
   };
 
-  /**
-   * Shows an earlier version in place of the board. The board was left before this is called. Taking the canvas's
-   * snapshot away stops its saver, so nothing can write the version, or anything else, over the board.
-   */
-  const lookAt = useCallback(
-    async (versionId: string) => {
-      const mine = ++wanted.current;
+  /** Puts a drawing that the library kept in place of the one that shows, which is put in safety first. */
+  const bring = (kind: "bringBack" | "bringLast") => {
+    setError("");
+    go(() => {
+      // Another screen has changed the board meanwhile: BOB asks about that first.
+      if (now.current.name === "conflict") return;
+      noteAnother();
       setBusy((n) => n + 1);
-      try {
-        const content = await call("board_version", { board_id: id, version_id: versionId });
-        if (mine !== wanted.current) return;
-        setSnapshot(null);
-        setBroken(false);
-        setError("");
-        setLooking({ id: versionId, content });
-      } catch (e) {
-        if (mine === wanted.current) setError(errorText(e));
-      } finally {
-        setBusy((n) => n - 1);
-      }
-    },
-    [id],
-  );
-
-  /** Makes the version that is looked at the board again. The library keeps the drawing it replaces as an earlier version. */
-  const goBack = async (versionId: string) => {
-    setBusy((n) => n + 1);
-    try {
-      show(await call("restore_board_version", { board_id: id, version_id: versionId }));
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy((n) => n - 1);
-    }
+      void kept[kind]()
+        .catch((e: unknown) => setError(errorText(e)))
+        .finally(() => setBusy((n) => n - 1));
+    });
   };
-
-  // Escape closes the version first, then the panel. Excalidraw stops Escape before it gets to the page, so this
-  // listens before it; a text field, Excalidraw's own included, keeps its Escape, and so does what lies over the drawing.
-  // Not on the window itself: there a drag and a question listen, wherever the focus is, and stop an Escape that is theirs.
-  useEffect(() => {
-    if (!panel && !looking) return;
-    const key = (e: KeyboardEvent) => {
-      if (isHeld() || e.key !== "Escape" || inTextField(e.target) || onLayer(e.target)) return;
-      e.preventDefault(); // or macOS leaves full screen
-      // Not while an answer is on its way, as with the "Close" button: a second Escape would load the board twice.
-      if (looking) {
-        if (busy === 0) void loadAgain();
-      } else setPanel(false);
-    };
-    document.addEventListener("keydown", key, true);
-    return () => document.removeEventListener("keydown", key, true);
-  }, [panel, looking, loadAgain, busy]);
 
   /** The drawing broke beside the document while the learner wrote there: the field gets the focus back once it can be written in again. */
   const wasWriting = useRef(false);
@@ -339,6 +343,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   /** Excalidraw can fail in the middle of drawing too, so what was drawn until then is put in safety. */
   const broke = () => {
     wasWriting.current = field.current !== null && document.activeElement === field.current;
+    isBroken.current = true;
     setBroken(true);
     const made = saver.current;
     // Without a saver nothing was drawn. From a board that cannot be shown, the way on is the list of boards.
@@ -355,6 +360,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
         flushSync(() => {
           setGuessing(null);
           setTeaching(null);
+          setUnput(null);
           attempt.open(stage);
         });
       }
@@ -365,16 +371,16 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   const chooseView = useCallback((next: View) => {
     const focused = document.activeElement;
     const isOn = (part: string) => focused === document.body || focused?.closest(part) != null;
+    const isOnFoot = focused?.closest(".foot") != null;
     const [isOnDocument, isOnCanvas] = [isOn(".document"), isOn(".work")];
     // What is being typed on the board ends before the canvas goes out of reach.
     if (next === "document" && isOnCanvas) void finishTyping();
-    flushSync(() => {
-      setPanel(false);
-      view.set(next);
-    });
+    flushSync(() => view.set(next));
     // The focus goes along with what had it. On a button of the row it stays.
     if (next === "document" && isOnCanvas) toField(field.current);
     if (next === "canvas" && isOnDocument) focusOn(null);
+    // What had it there can be gone with this: the question's line shows only while no document does.
+    if (isOnFoot && document.activeElement === document.body) toField(field.current);
   }, []);
 
   /**
@@ -384,8 +390,10 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
   const toBoard = useCallback<ToBoard>(
     (what, then) => {
       const now = isAttempt ? view.get() : "canvas";
-      const both = layoutOf(innerWidth, { view: "both", chat: true });
-      const isRoom = (now === "both" || both.document === "beside") && bob?.fits(what, canvasIn(innerWidth, both)) !== false;
+      const all: Wants = { view: "both", chat: true };
+      const wide = fitted(innerWidth, all, widths.kept());
+      const both = layoutOf(innerWidth, all, wide);
+      const isRoom = (now === "both" || both.document === "beside") && bob?.fits(what, canvasIn(innerWidth, both, wide)) !== false;
       const next = now === "canvas" || !isRoom ? "canvas" : "both";
       if (next === now) return then();
       chooseView(next);
@@ -395,61 +403,141 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
     },
     [isAttempt, bob, chooseView],
   );
-  /** The chat shows, and moves nobody. */
-  const bringChat = () => {
-    calledChat.current = false;
-    setPanel(false);
-    showChat(true);
-  };
-  /** Asks Claude for something about the open stage. The chat has the answer, or the reason why there is none. */
-  const askAbout = (aim: "review" | "compare" | "solve", guess?: string) => {
-    const stage = attempt.get().attempt?.stage;
-    if (stage === undefined) return;
-    bringChat();
-    asker.ask(asked(aim, stage, guess), aim);
+  // Not while the board is being left, nor while BOB asks about that: the answer would be stopped at once, and paid for.
+  const canAsk = busy === 0 && asking === null;
+  /** The learner has BOB's solution of the stage. The library keeps that by itself when it came from Claude. */
+  const markSolved = (stage: number) => {
+    if (attempt.get().attempt?.answers[stage - 1]?.solved) return;
+    attempt.solved(stage);
+    call("mark_solved", { board_id: id, stage }).catch((e: unknown) => setError(errorText(e)));
   };
   /** Nothing goes out by this: first the learner says what they would do. */
-  const askGuess = () => {
-    const stage = attempt.get().attempt?.stage;
-    if (stage === undefined) return;
+  const askGuess = (stage: number) => {
     // A text on the board ends by the press, not by the focus that the guess takes: while React draws, Excalidraw cannot draw that.
     if (!document.activeElement?.closest(".chat, .document")) void finishTyping();
     bringChat();
     // The guess can be written meanwhile.
     asker.tellIfLooking();
     const text = guesses.get(guessAt(id, stage)) ?? "";
-    const isSaid = chat.get().messages.some((message) => message.role === "learner" && message.text === asked("solve", stage, text));
+    const isSaid = chat.get().messages.some(({ role, text: said }) => role === "learner" && [asked("solve", stage, text), asked("solve", stage, text, "another")].includes(said));
     setGuessing({ stage, text: isSaid ? "" : text });
   };
   /** The same for a lesson, in a window of its own: it asks Claude nothing, so it also works where the chat cannot. */
-  const askBeforeLesson = () => {
-    const stage = attempt.get().attempt?.stage;
-    if (stage === undefined) return;
+  const askBeforeLesson = (stage: number) => {
     void finishTyping();
     setTeaching({ stage, text: guesses.get(guessAt(id, stage)) ?? "" });
   };
-  const teach = (stage: number, guess: string) => {
+  const cancelTeaching = () => {
+    solve.current?.focus({ preventScroll: true });
+    setTeaching(null);
+  };
+  /** `isSolving`: the learner wants this stage solved, and does not only read the lesson again. */
+  const teach = (stage: number, guess: string, isSolving: boolean) => {
     // Its keys would go on under the lesson.
     if (bob?.view().ask) bob.answer("cancel");
     setTeaching(null);
-    setLesson({ chapter: stage, guess: guess.trim() });
+    setUnput(null);
+    setLesson({ chapter: stage, guess: guess.trim(), isSolving });
   };
+  /** For the word "more" in a stage's note: all of the answer stands in the document. */
+  const moreOf = (stage: number) => {
+    if (view.get() === "canvas") chooseView("both");
+    openStage(stage);
+  };
+  const toStage = (stage: number) => {
+    openStage(stage);
+    // Without the document there is no field to write in.
+    if (document.activeElement === document.body) solve.current?.focus({ preventScroll: true });
+  };
+  const teachMe = (stage: number, from: HTMLElement | null) => {
+    void finishTyping();
+    if (attempt.get().attempt?.stage !== stage) openStage(stage);
+    // Its steps are shown on the drawing.
+    if (at.document === "full" && !isWritten(stage)) chooseView("canvas");
+    if (bob?.view().ask) bob.answer("cancel");
+    teachButton.current = from;
+    teacher.open(stage);
+    document.querySelector<HTMLElement>(".teach")?.focus({ preventScroll: true });
+  };
+  const ending = useEnding(id, { attempt, field, quiet: () => bob?.view().ask && bob.answer("cancel"), go, openStage: toStage, onOpen, fail: setError });
+  /** What the board would do now for some changes that name these parts. */
+  const planWith = (parts: ChatMessage["parts"]) => bob && ((proposal: Proposal) => bob.wouldBe({ proposal, parts }));
+  const does = pressing({
+    attempt,
+    chat,
+    canTeach,
+    isAnswering: asker.isAnswering,
+    canAsk,
+    ask: asker.ask,
+    checkedIn: asker.checkedIn,
+    explainedIn: asker.explainedIn,
+    spentIn: asker.spentIn,
+    buttonOf: ({ id, stage, proposal, parts }) => (proposal ? buttonOf({ id, stage, proposal }, chat.get().shown, planWith(parts)) : "Apply"),
+    fits: ({ stage, proposal, parts }) => proposal !== null && fits({ stage, proposal }, planWith(parts)),
+    whyNot: asker.whyNot,
+    tell: chat.say,
+    light: lighting.on,
+    say: sayWhy,
+    goTo: goToMessage,
+    askGuess,
+    askBeforeLesson,
+    teach: (stage, isSolving) => {
+      void finishTyping();
+      teach(stage, "", isSolving);
+    },
+    teachMe: (stage) => teachMe(stage, null),
+    hasLessons: (stage) => taught.current !== null && isThere(answerOf(taught.current, stage), attempt.get().attempt?.answers[stage - 1]?.text ?? "", bob?.hasAnswer(stage) ?? false),
+    markSolved,
+    open: toStage,
+    finish: ending.finish,
+    showResult: ending.show,
+  });
   const leaveLesson = () => {
     flushSync(() => setLesson(null));
     solve.current?.focus({ preventScroll: true });
   };
-  const copy = (sketch: Sketch) => {
+  /** Whoever wanted the stage solved can take the lesson's drawing for one that is on the board. */
+  const backFromLesson = () => {
+    const { current: of } = taught;
+    if (lesson?.isSolving && of && isAnswered(of, lesson.chapter) && !isOnBoard(lesson.chapter, of)) setUnput(lesson.chapter);
     leaveLesson();
+  };
+  /**
+   * The lesson's answer goes into the document below what the learner wrote, and beside what they drew. What is there already does not
+   * come a second time. It needs no library: while the board meets a conflict, or cannot be saved, it is on the screen like all that
+   * the learner does, and is kept or set aside with it.
+   */
+  const put = (stage: number, of: Lesson) => {
+    const { sketch, lines } = answerOf(of, stage);
+    leaveLesson();
+    openStage(stage);
+    const fresh = notIn(attempt.get().attempt?.answers[stage - 1]?.text ?? "", lines);
+    const isRoom = attempt.fits(stage, fresh);
+    setError(isRoom ? "" : NO_ROOM);
+    if (!isRoom) return;
+    if (fresh.length > 0) write(stage, fresh);
+    // Its note can be gone from the board all the same.
+    else noteApplied(stage);
+    if (!sketch) {
+      markSolved(stage);
+      return setUnput(null);
+    }
     if (at.document === "full") chooseView("canvas");
     // The canvas has its size again with the next frame.
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (bob?.draw(asSteps(sketch))) focusOn(null);
+      if (!bob?.drawAnswer(stage, drawingsOf(of))) return;
+      markSolved(stage);
+      setUnput(null);
+      focusOn(null);
     }));
   };
-  // Not while the board is being left, nor while BOB asks about that: the answer would be stopped at once, and paid for.
-  const canWork = !asker.isAnswering && busy === 0 && asking === null;
-
-  const acts: StageActs | null = hasFoot ? { onSolve: canTeach ? askBeforeLesson : askGuess, onSubmit: () => askAbout("review"), canWork, canSolve: canTeach || canWork, solve } : null;
+  /** Whether a press would bring nothing new to the board. The words of a drawing do not count: the learner may have made them their own. */
+  const isOnBoard = (stage: number, of: Lesson): boolean => {
+    const { sketch, lines } = answerOf(of, stage);
+    if (sketch) return bob?.isDrawn(stage, drawingsOf(of)) ?? false;
+    return (bob?.hasNote(stage) ?? false) && notIn(attempt.get().attempt?.answers[stage - 1]?.text ?? "", lines).length === 0;
+  };
+  const acts: StageActs | null = hasFoot ? { attempt, states, chat, ...does, why, canWork: canAsk && !asker.isAnswering, solve } : null;
 
   /** The way back to the list, from the bar and from a message that stands in place of the canvas. */
   const boards = (style: string) => (
@@ -457,29 +545,53 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
       Boards
     </button>
   );
-  const earlier = (style: string) => (
-    <button
-      type="button"
-      className={style}
-      aria-expanded={panel}
-      onClick={() => {
-        // The chat that comes back after it was not called for.
-        calledChat.current = false;
-        setPanel(!panel);
+  // Only a canvas that is there takes pieces.
+  const canPlace = snapshot !== null && !broken;
+  const isConflict = state.name === "conflict";
+  /** One question at a time: that about another screen comes first, and a board that broke has its own way on. */
+  const isAside = kept.aside !== null && !isConflict && !broken;
+  const isUnput = unput !== null && !isConflict && hasFoot;
+  /** Its button goes by the press. A key that comes after must not find the page, or Delete would erase what is selected on the board. */
+  const offAside = (to: HTMLElement | null) => {
+    if (document.activeElement?.closest(".aside")) to?.focus({ preventScroll: true });
+  };
+  const toStay = () => offAside(document.querySelector<HTMLElement>('.foot .views [aria-pressed="true"]') ?? nameButton.current);
+  const aside = isUnput ? (
+    <Aside
+      key="unput"
+      says={NOT_PUT}
+      act={PUT}
+      isBusy={!bob || busy > 0}
+      onAct={() => taught.current && put(unput, taught.current)}
+      onClose={() => {
+        offAside(solve.current);
+        setUnput(null);
       }}
-    >
-      Earlier versions
-    </button>
-  );
-  // Only a canvas that is there takes pieces. An earlier version is only looked at.
-  const canPlace = snapshot !== null && !broken && !looking;
+    />
+  ) : isAside ? (
+    <Aside
+      key={kept.aside}
+      says={asideWords(kept.count)}
+      act={kept.count > 1 ? "Bring one back" : "Bring it back"}
+      isBusy={busy > 0}
+      onAct={() => {
+        toStay();
+        bring("bringBack");
+      }}
+      onClose={() => {
+        toStay();
+        kept.close();
+      }}
+    />
+  ) : null;
 
   // Under a lesson the board stays as it is, in its size: what is half typed, an answer that comes, and the saving go on. A question
   // about leaving is on the board, so the lesson makes way for it.
   const isUnder = lesson !== null && asking === null;
+  const isEnded = ending.isShown && hasFoot && asking === null;
   return (
     <>
-      <div className="board" inert={isUnder} data-under={isUnder || undefined}>
+      <div className="board" inert={isUnder || isEnded} data-under={isUnder || undefined} style={{ "--document": `${wide.document}px`, "--chat": `${wide.chat}px` } as CSSProperties}>
       <header className="bar" onKeyDown={keepKeys}>
         {boards("btn quiet")}
         {board &&
@@ -507,6 +619,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
             {palette ? "Hide pieces" : "Pieces"}
           </button>
         )}
+        {canPlace && bob && <CommentsButton bob={bob} />}
         {canPlace && (
           <button type="button" className="btn" onClick={() => bob?.look(look === "light" ? "dark" : "light")}>
             {look === "light" ? "Dark board" : "Light board"}
@@ -532,16 +645,17 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
             }}
             onClick={() => {
               calledChat.current = !isChat;
-              setPanel(false);
               showChat(!isChat);
             }}
           >
             Chat
           </button>
         )}
-        {board && earlier(canPlace ? "btn" : "btn push")}
       </header>
-      {isAttempt && <StageBar attempt={attempt} onOpen={openStage} />}
+      <p className="unseen" role="status">
+        {isUnput ? NOT_PUT : isAside ? asideWords(kept.count) : ""}
+      </p>
+      {isAttempt && <StageBar attempt={attempt} states={states} onOpen={openStage} />}
       {refused && isBoard && (
         // It goes by the press. Whoever was writing goes on.
         <div className="line" role="alert" onKeyDown={keepKeys} onMouseDown={keepFocus}>
@@ -556,56 +670,62 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
           {error}
         </p>
       )}
-      {state.name === "conflict" && (
+      {/* An attempt has it in the row at the bottom, where it takes no height from the canvas. */}
+      {aside && !acts && (
+        <div className="line" onKeyDown={keepKeys} onMouseDown={keepFocus}>
+          {aside}
+        </div>
+      )}
+      {isConflict && (
         <div className="line" role="alert" onKeyDown={keepKeys}>
           <span>This board was changed on another screen.</span>
           {state.why && <span className="soft">{state.why}</span>}
           <button
             type="button"
             className="btn"
-            title="Your drawing stays under Earlier versions."
+            title="Your drawing is set aside, and you can bring it back."
             onClick={() => {
               setError("");
-              go(() => void loadAgain());
+              const offer = kept.loadsTheirs();
+              go(() => {
+                noteAnother();
+                void loadAgain().then((isThere) => isThere && offer());
+              });
             }}
           >
             Load theirs
           </button>
-          <button type="button" className="btn" title="The other drawing stays under Earlier versions." onClick={() => void saver.current?.keepMine()}>
+          <button
+            type="button"
+            className="btn"
+            title="The other drawing is set aside, and you can bring it back."
+            onClick={() => {
+              kept.keepsMine();
+              void saver.current?.keepMine();
+            }}
+          >
             Keep mine
           </button>
         </div>
       )}
       <div className="body">
+        {(at.document === "beside" || at.document === "over") && <Edge of="document" wants={wants} />}
         {at.document !== "gone" && (
           <Document
             attempt={attempt}
+            states={states}
             place={at.document}
             isBesideChat={isChat}
             isBusy={busy > 0}
             field={field}
             onOpen={openStage}
-            onCompare={broken ? null : () => askAbout("compare")}
+            onCompare={broken ? null : () => does.askAbout("compare")}
             acts={acts}
             came={came}
           />
         )}
-        {/* Before the canvas, so that the Tab key reaches it from the bar; the styles put it on the right. */}
-        {panel && (
-          <VersionsPanel
-            key={shown}
-            boardId={id}
-            fresh={savedAt}
-            chosen={looking?.id ?? null}
-            onChoose={(versionId) => {
-              setError("");
-              go(() => void lookAt(versionId));
-            }}
-            onClose={() => setPanel(false)}
-          />
-        )}
         {/* The message of a board that cannot be shown stands where the canvas stood, and its buttons always work. */}
-        <div className="work" ref={measure} inert={(busy > 0 && !broken) || at.document === "full"}>
+        <div className={board ? `work on-${look}` : "work"} ref={measure} inert={(busy > 0 && !broken) || at.document === "full"}>
           {!board && !error && <Opening />}
           {!board && error && (
             <div className="message" role="alert" onKeyDown={keepKeys}>
@@ -618,56 +738,49 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
               </p>
             </div>
           )}
-          {looking && (
-            <div className="strip" onKeyDown={keepKeys}>
-              <span>You are looking at an earlier version.</span>
-              {/* Not twice: a second going back would keep the version itself as one more earlier version. And not
-                  to a version that cannot be shown: it would become the board. */}
-              <button type="button" className="btn" disabled={busy > 0 || broken} onClick={() => void goBack(looking.id)}>
-                Go back to this version
-              </button>
-              <button type="button" className="btn" disabled={busy > 0} onClick={() => void loadAgain()}>
-                Close
-              </button>
-            </div>
-          )}
           {board && (
             <Suspense fallback={<p className="notice soft">Opening</p>}>
               <RenderGuard
-                key={looking ? `version ${looking.id}` : shown}
+                key={shown}
                 onBroken={broke}
                 instead={
                   <div className="message" role="alert" onKeyDown={keepKeys}>
                     <p>
-                      {looking ? "This earlier version could not be shown." : "This board could not be shown."}
+                      {kept.isSecond ? "That drawing could not be shown either." : "This board could not be shown."}
                       {isSafe(state) && <OnceWordsAreSaved attempt={attempt}> Nothing was lost.</OnceWordsAreSaved>}
+                      {kept.isSecond && kept.hasLast === false && " BOB has no other drawing of this board."}
                     </p>
                     <p className="acts">
+                      {kept.hasLast && !isConflict && (
+                        <button type="button" className="btn main" disabled={busy > 0} onClick={(e) => e.detail < 2 && bring("bringLast")}>
+                          {kept.isSecond ? "Bring back the one before" : "Bring back the last drawing"}
+                        </button>
+                      )}
                       {boards("btn")}
-                      {earlier("btn")}
                     </p>
                   </div>
                 }
               >
-                {looking ? (
-                  <Canvas scene={looking.content.scene} files={looking.content.files} viewOnly />
-                ) : (
-                  <Workspace
-                    scene={board.scene}
-                    files={board.files}
-                    palette={palette === true}
-                    covered={covered}
-                    coveredLeft={coveredLeft}
-                    from={at.document === "beside" ? DOCUMENT : 0}
-                    onChange={() => saver.current?.changed()}
-                    onReady={(give) => setSnapshot(() => give)}
-                    onBob={setBob}
-                  />
-                )}
+                <Workspace
+                  scene={board.scene}
+                  files={board.files}
+                  palette={palette === true}
+                  covered={covered}
+                  coveredLeft={coveredLeft}
+                  from={at.document === "beside" ? wide.document : 0}
+                  onChange={() => {
+                    kept.drawn();
+                    saver.current?.changed();
+                  }}
+                  onReady={(give) => setSnapshot(() => give)}
+                  onBob={setBob}
+                  onMore={isAttempt ? moreOf : undefined}
+                />
               </RenderGuard>
             </Suspense>
           )}
         </div>
+        {isChat && <Edge of="chat" wants={wants} />}
         {/* While the question about leaving stands too: what is applied then would go with "Leave without it", and the card would still say that it was. */}
         {isChat && (
           <ChatPanel
@@ -678,6 +791,10 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
             attempt={isAttempt ? attempt : null}
             onOpen={openStage}
             onWrite={isAttempt ? write : null}
+            onJoin={does.onJoin}
+            onTeach={teachMe}
+            onExplain={does.onExplain}
+            lighting={lighting}
             guess={
               guessing && {
                 guessing,
@@ -685,7 +802,12 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
                 onAsk: (text) => {
                   setGuessing(null);
                   // For the stage that it was written for, or not at all.
-                  if (attempt.get().attempt?.stage === guessing.stage) askAbout("solve", text);
+                  if (attempt.get().attempt?.stage === guessing.stage) does.askSolution(text);
+                },
+                onCheck: (text) => {
+                  const not = attempt.get().attempt?.stage === guessing.stage ? does.check(guessing.stage, text) : "";
+                  if (!not) setGuessing(null);
+                  return not;
                 },
                 onCancel: () => {
                   solve.current?.focus({ preventScroll: true });
@@ -694,6 +816,7 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
                 onBlocked: () => setGuessing(null),
               }
             }
+            goTo={goTo}
             toBoard={toBoard}
             isOver={at.chat === "over"}
             isBusy={busy > 0 || asking !== null}
@@ -704,17 +827,41 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
           <div className="before-lesson" onKeyDown={keepKeys}>
             <Guess
               guessing={teaching}
-              canAsk
+              whyNot={asker.whyNot}
               isLesson
               onType={(text) => void guesses.set(guessAt(id, teaching.stage), text)}
-              onAsk={(text) => teach(teaching.stage, text)}
-              onCancel={() => {
-                solve.current?.focus({ preventScroll: true });
-                setTeaching(null);
+              onAsk={(text) => teach(teaching.stage, text, true)}
+              onCheck={(text) => {
+                const not = does.check(teaching.stage, text);
+                if (!not) setTeaching(null);
+                return not;
               }}
+              onCancel={cancelTeaching}
             />
           </div>
         )}
+        <TeachMe
+          teacher={teacher}
+          attempt={attempt}
+          bob={broken ? null : bob}
+          // One thing at a time lies over the board, and nothing does while it is left.
+          isOff={!hasFoot || busy > 0 || asking !== null || lesson !== null || teaching !== null || ending.isShown}
+          onAsk={(question) => {
+            // The question has the whole step in it, so the answer to the same one is about this step.
+            const there = asker.checkedIn(question);
+            if (there) {
+              goToMessage(there);
+              return ANSWERED;
+            }
+            const not = asker.whyNot();
+            if (!not) asker.ask(question, { aim: "ask", isCheck: true });
+            else bringChat();
+            return not;
+          }}
+          onLesson={(stage) => teach(stage, "", false)}
+          panels={`${at.document} ${at.chat}`}
+          onClosed={() => (teachButton.current?.isConnected ? teachButton.current : solve.current)?.focus({ preventScroll: true })}
+        />
         {asking && (
           <UnsavedOfBoth
             drawing={saving}
@@ -733,18 +880,20 @@ export function BoardScreen({ id, onHome }: { id: string; onHome: () => void }):
         <div className="foot" onKeyDown={keepKeys} onMouseDown={keepFocus}>
           <ViewButtons onView={chooseView} />
           {at.document === "gone" && <StageButtons {...acts} />}
-          {at.document === "gone" && <StageQuestion attempt={attempt} />}
+          {aside || (at.document === "gone" && <StageQuestion attempt={attempt} />)}
         </div>
       )}
       </div>
+      {isEnded && <Finished attempt={attempt} states={states} chat={chat} onStage={ending.toStage} onBoards={() => go(onHome)} onAgain={ending.again} onClose={ending.close} />}
       {lesson && question && (
         <OverBoard
           id={question}
           chapter={lesson.chapter}
           guess={lesson.guess}
+          isSolving={lesson.isSolving}
           isAway={!isUnder}
-          onBack={leaveLesson}
-          onCopy={{ copy, not: bob?.isEmpty() ? null : bob ? "Your board has a drawing already." : "Your board is not ready." }}
+          onBack={backFromLesson}
+          onPut={{ put, isThere: isOnBoard, not: bob && busy === 0 ? null : "Your board is not ready." }}
         />
       )}
     </>

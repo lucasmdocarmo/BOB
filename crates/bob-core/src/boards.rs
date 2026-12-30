@@ -9,6 +9,9 @@ use crate::{AttemptAt, BoardFile, Db, Error, Result};
 /// The longest name, in characters.
 const NAME_LIMIT: usize = 200;
 
+/// The ground of a dark board, as the screen has it in `LOOKS` (src/pieces/look.ts).
+const DARK_GROUND: &str = "#121212";
+
 /// A board as the lists show it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct BoardSummary {
@@ -32,7 +35,8 @@ pub struct Board {
     pub id: String,
     pub title: String,
     pub version: i64,
-    /// Excalidraw's JSON without the pictures. Empty for a board that was never drawn on.
+    /// Excalidraw's JSON without the pictures. For a board that was never drawn on it is empty, which means a white ground, or
+    /// has nothing but a dark ground.
     pub scene: String,
     pub files: Vec<BoardFile>,
 }
@@ -58,6 +62,7 @@ pub(crate) fn found(rows: usize) -> Result<()> {
 /// Reads the columns in the order in which [`Db::summaries`] asks for them.
 fn summary(row: &Row<'_>) -> rusqlite::Result<BoardSummary> {
     let (title, stage): (Option<String>, Option<u8>) = (row.get(6)?, row.get(7)?);
+    let finished = row.get::<_, Option<bool>>(8)?.unwrap_or_default();
     Ok(BoardSummary {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -65,15 +70,29 @@ fn summary(row: &Row<'_>) -> rusqlite::Result<BoardSummary> {
         elements: row.get(3)?,
         updated_at: row.get(4)?,
         deleted_at: row.get(5)?,
-        attempt: title.zip(stage).map(|(title, stage)| AttemptAt { title, stage }),
+        attempt: title.zip(stage).map(|(title, stage)| AttemptAt { title, stage, finished }),
     })
+}
+
+/// The scene that a new board begins with: the ground that the learner chose for new boards is written into it, so that another
+/// choice later changes no board that is there. A choice that cannot be read is no reason to refuse a board: it is white then.
+fn first_scene(conn: &Connection) -> String {
+    let chosen = conn.query_row("SELECT value FROM settings WHERE key = 'board'", [], |row| row.get::<_, String>(0));
+    if chosen.is_ok_and(|look| look == "dark") {
+        format!(r#"{{"type":"excalidraw","version":2,"elements":[],"appState":{{"viewBackgroundColor":"{DARK_GROUND}"}}}}"#)
+    } else {
+        String::new()
+    }
 }
 
 /// Writes the row of a new board, for [`Db::add_board`] and for what adds a board and more in one transaction.
 pub(crate) fn new_board(conn: &Connection, title: &str, now: i64) -> Result<BoardSummary> {
     let title = checked_name(title)?;
     let id = uuid::Uuid::new_v4().to_string();
-    conn.execute("INSERT INTO boards (id, title, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)", params![id, title, now])?;
+    conn.execute(
+        "INSERT INTO boards (id, title, scene, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
+        params![id, title, first_scene(conn), now],
+    )?;
     // The table gives a new board the version 0 and no elements.
     Ok(BoardSummary { id, title: title.into(), version: 0, elements: 0, updated_at: now, deleted_at: None, attempt: None })
 }
@@ -90,7 +109,8 @@ impl Db {
                         AS last_worked_at,
                     deleted_at,
                     (SELECT attempts.title FROM attempts WHERE attempts.board_id = boards.id),
-                    (SELECT attempts.stage FROM attempts WHERE attempts.board_id = boards.id)
+                    (SELECT attempts.stage FROM attempts WHERE attempts.board_id = boards.id),
+                    (SELECT attempts.finished_at IS NOT NULL FROM attempts WHERE attempts.board_id = boards.id)
              FROM boards {rest}"
         );
         let boards = self.conn.prepare(&query)?.query_map([], summary)?.collect::<rusqlite::Result<_>>()?;
@@ -171,6 +191,56 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = Db::open(&dir.path().join("bob.db")).unwrap();
         (dir, db)
+    }
+
+    /// The ground of a board as the screen reads it. Nothing stands for a scene without one, which is white.
+    fn ground(db: &Db, id: &str) -> Option<String> {
+        let scene = db.board(id).unwrap().scene;
+        let read: serde_json::Value = if scene.is_empty() { return None } else { serde_json::from_str(&scene).unwrap() };
+        assert_eq!(read["elements"], serde_json::json!([]));
+        Some(read["appState"]["viewBackgroundColor"].as_str().unwrap().to_owned())
+    }
+
+    /// One of the learner's own and an attempt at a question.
+    fn two_new(db: &mut Db) -> [String; 2] {
+        [db.add_board("Own", 1).unwrap().id, db.start_challenge("url-shortener", 1).unwrap().id]
+    }
+
+    #[test]
+    fn a_new_board_has_the_ground_that_the_setting_says_and_keeps_it() {
+        let (_dir, mut db) = library();
+        let white = two_new(&mut db);
+        db.change_setting("board", "dark").unwrap();
+        let dark = two_new(&mut db);
+        db.change_setting("board", "light").unwrap();
+        let last = two_new(&mut db);
+        for id in white.iter().chain(&last) {
+            assert_eq!(ground(&db, id), None);
+        }
+        for id in &dark {
+            assert_eq!(ground(&db, id).as_deref(), Some(DARK_GROUND));
+        }
+        // It is there from the start, and still nobody has drawn on it.
+        let board = db.boards().unwrap().into_iter().find(|board| board.id == dark[0]).unwrap();
+        assert_eq!((board.version, board.elements), (0, 0));
+    }
+
+    #[test]
+    fn a_ground_that_is_no_choice_or_cannot_be_read_is_white() {
+        let (_dir, mut db) = library();
+        for spoils in ["INSERT INTO settings (key, value) VALUES ('board', 'blue')", "DROP TABLE settings"] {
+            db.conn.execute_batch(spoils).unwrap();
+            for id in two_new(&mut db) {
+                assert_eq!(ground(&db, &id), None, "{spoils}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_screen_has_the_same_dark_ground() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/pieces/look.ts");
+        let page = std::fs::read_to_string(file).unwrap();
+        assert!(page.contains(&format!("dark: {{ canvas: \"{DARK_GROUND}\"")));
     }
 
     #[test]

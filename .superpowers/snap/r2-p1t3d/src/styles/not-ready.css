@@ -1,0 +1,8 @@
+/* What stands in place of asking Claude: what to do before the first question, and why Claude cannot be asked now. The chat and Home
+   both show it. In the chat it has to come after chat.css: the margins of `.asking p` there weigh as much as these. */
+.before { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0; }
+.before p { margin: 0 0 4px; }
+.not-ready strong { font-size: 14px; }
+.not-ready p { margin: 4px 0 10px; }
+.not-ready .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.not-ready [aria-disabled="true"] { cursor: default; opacity: .5; }

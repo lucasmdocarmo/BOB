@@ -6,14 +6,12 @@ import { createRoot } from "react-dom/client";
 import { LessonOf } from "../lesson/Lesson.tsx";
 import { LESSONS } from "../lesson/going.ts";
 import { SAMPLE } from "./sampleLesson.ts";
+import { standStill } from "./still.ts";
 import "../styles/base.css";
 import "../styles/home.css";
 
 export async function showLesson(query: URLSearchParams): Promise<void> {
-  if (query.get("still") === "1") {
-    const real = window.matchMedia.bind(window);
-    window.matchMedia = (asks) => (asks.includes("reduced-motion") ? Object.assign(new EventTarget(), { matches: true }) as unknown as MediaQueryList : real(asks));
-  }
+  standStill(query);
   const lesson = (await LESSONS[query.get("real") ?? ""]?.()) ?? SAMPLE;
   const root = document.getElementById("root");
   if (!root) return;

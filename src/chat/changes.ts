@@ -1,8 +1,9 @@
 // What Claude proposes, as a list in words under its answer. The marks on the board show the same steps; here stands also what
 // a mark does not say.
-import type { Design, Edit } from "../api/types.ts";
+import type { Design, Edit, Proposal } from "../api/types.ts";
 import { entry } from "../catalogue/catalogue.ts";
 import type { Step } from "../pieces/propose.ts";
+import { NO_LONGER } from "./words.ts";
 
 /** `by` is the place of its change in the whole proposal, and `also` are those of others that it tells too, if there are any: see `Step`. */
 export type Line = { words: string; note: string; by: number; also?: number[] };
@@ -86,18 +87,21 @@ export const lineOf = (text: string): string => text.trim().replace(/^[-*\u2022]
 /** The lines for the document, in the same words. They are no steps: the board has nothing to do for them. */
 export const linesIn = (edits: readonly Edit[]): Line[] => edits.flatMap((edit, by) => (edit.do === "write" ? [{ words: `Write: ${lineOf(edit.text)}`, note: "", by }] : []));
 
+/** How many changes a proposal has for the learner. A comment goes with its piece, and is none that they are asked about. */
+export const numberOf = ({ edits, dropped }: Proposal): number => edits.filter((edit) => edit.do !== "comment").length + dropped;
+
 /**
  * What of a proposal is not done, and why, a sentence for each reason: `dropped` changes that BOB could not use, because it could
  * not read them or they were too many, and `gone` ones that the board has no place for. `left` is how many others are still to be done.
  */
 export function leftOut({ dropped, gone, left }: { dropped: number; gone: number; left: number }): string[] {
   const unread = (count: number) => (count === 1 ? "BOB could not use it." : "BOB could not use them.");
+  /** Only beside changes that do fit: without any the learner has nothing to look for, and discards the card. */
   const unfit = (count: number) => `what ${count === 1 ? "it names" : "they name"} is gone or locked, it is there already, or it does not go with another change.`;
   if (left > 0) {
     const told = (count: number, why: string) => (count === 0 ? [] : [`${count === 1 ? "1 change is" : `${count} changes are`} left out: ${why}`]);
     return [...told(dropped, unread(dropped)), ...told(gone, unfit(gone))];
   }
-  const all = dropped + gone;
-  if (gone > 0) return [`${all === 1 ? "It does not fit" : "None of them fits"} this board: ${unfit(all)}`];
+  if (gone > 0) return [NO_LONGER];
   return dropped > 0 ? [unread(dropped)] : [];
 }

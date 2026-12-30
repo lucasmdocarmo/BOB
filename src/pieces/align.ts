@@ -2,6 +2,7 @@
 // it holds; here a piece is one thing, and so is a group with all that is in it.
 import { sideOf } from "./attach.ts";
 import { boxOf, enclosing, isPlaced, listIn, roleOf, type Box, type El } from "./bob.ts";
+import { withoutComments } from "./comment.ts";
 import { heldBy, placedOn } from "./nesting.ts";
 
 /** Left to right: `left`, `centre`, `right`, and `across` for spread evenly. Top to bottom: `top`, `middle`, `bottom` and `down`. */
@@ -51,10 +52,11 @@ function arrowsIn(live: ReadonlyMap<string, El>): Map<string, El[]> {
 /**
  * What of a selection can be lined up. What a selected group holds goes with it and is no thing beside it, whether it is
  * selected or not. An arrow that is attached to something follows that, unless it is in one group with it, and what is locked
- * stays.
+ * stays. A comment of BOB's is no thing: it goes where its piece goes, by the rules.
  */
-export function thingsIn(selected: ReadonlySet<string>, all: readonly El[]): Thing[] {
+export function thingsIn(selected: ReadonlySet<string>, board: readonly El[]): Thing[] {
   if (selected.size === 0) return [];
+  const all = withoutComments(board);
   const live = new Map(all.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
   const arrows = arrowsIn(live);
   const taken = placedOn(all)

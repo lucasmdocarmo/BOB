@@ -3,6 +3,7 @@
 // a picture or free words.
 import { OFF, besideOf, facing, isBeside, isTakenAt, sideOf } from "./attach.ts";
 import { bindingOf, bobOf, boxOf, drawnPoints, enclosing, isNewer, isPlaced, roleOf, tip, turnedBack, type Box, type El, type End, type Point } from "./bob.ts";
+import { withoutComments } from "./comment.ts";
 import { boxOnScreen } from "./overlay.ts";
 import type { Selected } from "./select.ts";
 import { SHAPES } from "./shapes.ts";
@@ -71,7 +72,7 @@ function nameOf(e: El): string {
 /** The things on a board, from the back to the front. */
 export function thingsOn(all: readonly El[]): Thing[] {
   const found = new Map<string, El[]>();
-  for (const e of all) {
+  for (const e of withoutComments(all)) {
     if (e.isDeleted || !isPlaced(e) || BESIDES.has(roleOf(e)) || (e.type === "text" && e.containerId)) continue;
     const shape = shapeOf(e);
     if (shape === undefined && !Object.hasOwn(HOLDS, e.type)) continue;

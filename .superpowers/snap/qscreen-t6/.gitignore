@@ -1,0 +1,12 @@
+# dependencies and build output (all of it can be rebuilt)
+node_modules/
+target/
+dist/
+gen/schemas/
+*.tsbuildinfo
+
+# answers from the speed trial, kept on this computer only
+/trials/speed/results/
+
+# system files
+.DS_Store

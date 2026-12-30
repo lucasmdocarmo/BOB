@@ -5,6 +5,8 @@
 # Everything it reads and writes lies beside it, so copy the whole folder and use the copy. Two files there set it up:
 #   answer      the name of the answer to play: "whole" for whole.jsonl
 #               With "solve" it plays another.jsonl for whoever asks for another way
+#               With "solve" or "teach" it plays teach.jsonl for whoever is to be taught, or teach-written.jsonl in a stage
+#               that has no drawing
 #   auth.json   what "auth status" prints. That ends with code 1 unless the file says "loggedIn": true
 #
 # For "auth status" it writes down seen-auth-pid, seen-auth-args, seen-auth-folder, seen-auth-env and seen-auth-input,
@@ -65,5 +67,8 @@ done
 
 read -r answer <"$here/answer"
 if [ "$answer" = solve ] && grep -q 'a really different way' "$here/seen-rules"; then answer=another; fi
+if { [ "$answer" = solve ] || [ "$answer" = teach ]; } && grep -q 'Mode: Teach' "$here/seen-rules"; then
+  if grep -q '"show"' "$here/seen-rules"; then answer=teach; else answer=teach-written; fi
+fi
 grep -q '^#read' "$here/$answer.jsonl" || cat <&3 >"$here/seen-input"
 play "$here/$answer.jsonl"

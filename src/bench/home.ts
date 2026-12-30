@@ -137,7 +137,7 @@ const challenges: Scenario = async ({ check }) => {
     const boards = await app.commands.boards(null);
     check(`"Start" twice quickly makes one board: ${boards.map(({ title }) => title).join()}`, boards.length === 3 && boards[0]!.title === "News feed" && app.asked.filter((name) => name === "start_challenge").length === 1 && !app.asked.includes("add_board"));
     check(`and opens it, in its first stage: ${app.current()}`, app.current() === "Requirements" && app.find(".bar .name")?.textContent === "News feed");
-    await app.stage("System design");
+    await app.stage("System Design");
     await home.back();
     check(`back on Home it can be gone on with, and started again: "${home.row("News feed")!.querySelector(".stage")?.textContent}", ${home.offers("News feed")}`, home.offers("News feed") === "Continue,Start again" && home.row("News feed")!.querySelector(".stage")?.textContent === "Stage 6");
     check(`the board says what it is: "${home.says("News feed")}"`, home.says("News feed") === "Challenge, stage 6");
@@ -228,7 +228,7 @@ const challenges: Scenario = async ({ check }) => {
   // Many of everything.
   const many = await inApp({ width: 960, height: 600 }, "claude=none", (own) => {
     const one: ChallengeSummary = { id: "", title: "", difficulty: "hard", brief: "Design it. It is large.", own: true, going: null };
-    const own10 = Array.from({ length: 10 }, (_, i) => ({ ...one, id: `own-${i}`, title: i === 1 ? "A system with a title of as many letters as a title can have, which is eighty of" : `Own ${i + 1}`, going: i === 2 ? { board_id: "b1", stage: 5 } : null }));
+    const own10 = Array.from({ length: 10 }, (_, i) => ({ ...one, id: `own-${i}`, title: i === 1 ? "A system with a title of as many letters as a title can have, which is eighty of" : `Own ${i + 1}`, going: i === 2 ? { board_id: "b1", stage: 5, finished: false } : null }));
     return {
       challenges: async (ask) => [...(await own.challenges(ask)).filter((each) => !each.own), ...own10],
       remove_challenge: ({ id }) => {
@@ -237,7 +237,7 @@ const challenges: Scenario = async ({ check }) => {
       },
       boards: async (ask) => {
         const all = await own.boards(ask);
-        return Array.from({ length: 30 }, (_, i) => ({ ...all[1]!, id: `x${i}`, title: i === 0 ? `Board ${"with a long name ".repeat(5)}` : i === 3 ? SECOND : `Board ${i + 1}`, attempt: i < 2 || i === 3 ? { title: own10[1]!.title, stage: 6 } : null }));
+        return Array.from({ length: 30 }, (_, i) => ({ ...all[1]!, id: `x${i}`, title: i === 0 ? `Board ${"with a long name ".repeat(5)}` : i === 3 ? SECOND : `Board ${i + 1}`, attempt: i < 2 || i === 3 ? { title: own10[1]!.title, stage: 6, finished: false } : null }));
       },
     };
   });

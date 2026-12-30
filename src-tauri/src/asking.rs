@@ -1,8 +1,9 @@
 //! The questions to Claude that are under way: which may go out, what is kept of each, and how they all end.
 //!
 //! Two promises are kept here. Nothing is sent unless the learner's Claude plan pays for it. And what came is not lost,
-//! whether the answer ends by itself, by Stop, or because BOB quits. The one exception is a question that
-//! Claude writes for the learner: nothing of it is kept until all of it is there, because half a question is none.
+//! whether the answer ends by itself, by Stop, or because BOB quits. There are two exceptions, a question that
+//! Claude writes for the learner and the steps by which it teaches a stage: nothing of them is kept until all of it is there,
+//! because half a question is none, and half a lesson would take the place of a whole one.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use bob_core::{
     About, Aim, Asked, Challenge, ChallengeSummary, ChatMessage, Db, Design, Ended, Engine, Error, NO_ADDRESS, News, Payer,
-    Prompt, Result, Room, Said, Settings, SignIn, Spoken, Stopper, answered, find_claude, prompt, sign_in, writing,
+    Prompt, Result, Room, Said, Settings, SignIn, Spoken, Stopper, answered, explaining, find_claude, prompt, sign_in, writing,
 };
 use serde::{Deserialize, Serialize};
 
@@ -28,11 +29,16 @@ const BETWEEN_TRIES: Duration = Duration::from_millis(50);
 const LOCKED: i32 = 5;
 /// How many Stops are remembered whose question has not come yet.
 const EARLY_STOPS: usize = 16;
+/// The most characters of the print of an answer.
+const PRINT_LIMIT: usize = 64;
 
 /// Stands in the chat for a review of which only the verdict came: the plan has paid for it, and the stage shows it.
 const ONLY_A_VERDICT: &str = "Claude gave its verdict without a word of explanation.";
 /// The same for an answer that only marks the question as odd.
 const ONLY_THE_WARNING: &str = "Claude gave no reason.";
+/// The same for one that has only the steps by which it teaches.
+const ONLY_THE_STEPS: &str = "Here is this stage, step by step.";
+const FEW_STEPS: &str = "Claude's steps were not complete. Try again.";
 const NO_STAGE: &str = "This board belongs to a question, and BOB was not told which stage you mean. Open the board again.";
 const NO_PROGRAM: &str = "BOB could not find Claude Code on this Mac. Open Settings to see how to get it.";
 /// It has to be true for usage credits, for a key, and for an answer of which BOB could not see who paid.
@@ -55,17 +61,22 @@ pub struct SendChat {
     pub design: Design,
     /// The stage that it is about, on a board that is an attempt. Nothing on a board of the learner's own.
     pub about: Option<AboutStage>,
+    /// It is the press on "Explain" under what was proposed last: Claude is given those changes, and proposes no others.
+    pub explains: bool,
 }
 
 /// A stage of an attempt, from 1, and what the learner wants to have about it. The attempt itself is read from the library:
 /// the screens do not have its marking guide.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AboutStage {
     pub stage: u8,
     pub aim: Aim,
     /// "Show another way": the stage has a solution, and the learner wants a different one.
     pub another: bool,
+    /// Stands for the learner's work that goes out with this, as the screen made it. The library keeps it with a verdict, with a
+    /// comparison and with the steps that teach a stage, so that the screen can tell whether anything has changed since.
+    pub print: Option<String>,
 }
 
 /// What became of a question.
@@ -76,6 +87,8 @@ pub struct ChatReply {
     pub messages: Vec<ChatMessage>,
     /// How many lines of a large board Claude was not shown.
     pub left_out: usize,
+    /// The library has new steps for the stage. The messages have only the words beside them.
+    pub taught: bool,
 }
 
 /// What there is to know of the connection to Claude.
@@ -238,20 +251,29 @@ impl Asking {
 
     /// Asks a question about a board, tells `on_news` what comes, and keeps the question with its answer. It has ended
     /// only when they are kept, and nothing is kept when it fails or is stopped before the first word. The changes that
-    /// an answer proposes are no words: `on_news` hears nothing of them.
+    /// an answer proposes are no words, and neither are the steps by which it teaches: `on_news` hears nothing of them.
+    ///
+    /// An answer that is to teach is kept only with its steps. Without them its words lead nowhere, so then nothing is kept, also of
+    /// one that was stopped, and the steps that the stage has stay.
     ///
     /// # Errors
     ///
     /// Why nothing was sent, or why no answer came, as a sentence; and what the library gives. A question about a stage gets
-    /// [`Error::NotFound`] when the board is no attempt, and one without its stage [`Error::Invalid`] when it is.
+    /// [`Error::NotFound`] when the board is no attempt, and one without its stage [`Error::Invalid`] when it is. A print that
+    /// is too long is [`Error::Invalid`] too.
     pub fn send(&self, library: &Library, ask: &SendChat, now: i64, on_news: impl FnMut(News<'_>)) -> Result<ChatReply> {
         let turn = self.begin(Work::Question(ask.request_id.clone()))?;
+        let print = ask.about.as_ref().and_then(|about| about.print.as_deref());
+        // Before anything goes out: an answer whose print the library should not take is not worth a request.
+        if print.is_some_and(|print| print.chars().count() > PRINT_LIMIT) {
+            return Err(Error::Invalid("BOB could not tell what this answer is about. Open the board again.".into()));
+        }
         let (settings, history, attempt) = library.with(|db| {
             // An answer that has no board could not be kept, so it is not asked for.
             if !db.boards()?.iter().any(|board| board.id == ask.board_id) {
                 return Err(Error::NotFound("board"));
             }
-            let attempt = match (db.attempt(&ask.board_id)?, ask.about) {
+            let attempt = match (db.attempt(&ask.board_id)?, &ask.about) {
                 (Some(attempt), Some(about)) => Some((attempt, about)),
                 (None, None) => None,
                 (None, Some(_)) => return Err(Error::NotFound("challenge")),
@@ -264,29 +286,47 @@ impl Asking {
             question: &ask.text,
             design: &ask.design,
             history: &history,
-            about: attempt.as_ref().map(|&(ref attempt, AboutStage { stage, aim, another })| About { attempt, stage, aim, another }),
+            about: attempt.as_ref().map(|&(ref attempt, &AboutStage { stage, aim, another, .. })| About {
+                attempt,
+                stage,
+                aim,
+                another,
+            }),
+            explains: ask.explains,
             language: &settings.language,
             tone: &settings.tone,
         })?;
         let said = self.ask(library, &turn.stopper, &prompt, &engine(settings), now, words_only(on_news))?;
-        let about = ask.about.map(|about| (about.stage, about.aim));
-        let mut answer = answered(&said.text, said.ended, &ask.design, about);
+        let about = ask.about.as_ref().map(|about| (about.stage, about.aim));
+        let mut answer = if ask.explains {
+            explaining(&said.text, said.ended, &ask.design)
+        } else {
+            answered(&said.text, said.ended, &ask.design, about)
+        };
         if answer.text.trim().is_empty() && answer.ready.is_some() {
             answer.text = ONLY_A_VERDICT.into();
         }
         if answer.text.trim().is_empty() && answer.odd {
             answer.text = ONLY_THE_WARNING.into();
         }
-        if answer.text.trim().is_empty() && answer.proposal.is_none() && !answer.odd {
+        let taught = !answer.steps.is_empty();
+        if answer.text.trim().is_empty() && taught {
+            answer.text = ONLY_THE_STEPS.into();
+        }
+        let is_to_teach = about.is_some_and(|(_, aim)| aim == Aim::Teach);
+        let is_empty = answer.text.trim().is_empty() && answer.proposal.is_none() && !answer.odd;
+        if is_empty || (is_to_teach && !taught) {
             return match said.ended {
                 // Not every stop is the learner's: `remember_credits` stops too, and then this says why.
                 Ended::Stopped if turn.is_held_back() => Err(held_back()),
-                Ended::Stopped => Ok(ChatReply { messages: vec![], left_out }),
+                Ended::Stopped => Ok(ChatReply { messages: vec![], left_out, taught: false }),
+                Ended::Whole | Ended::Cut if is_to_teach => Err(Error::Claude(FEW_STEPS.into())),
                 Ended::Whole | Ended::Cut => Err(Error::Claude("Claude's answer was empty. Ask again.".into())),
             };
         }
-        let messages = self.keep(library, |db| db.add_exchange(&ask.board_id, ask.text.trim(), answer.clone(), about, now))?;
-        Ok(ChatReply { messages: messages.into(), left_out })
+        let messages =
+            self.keep(library, |db| db.add_exchange(&ask.board_id, ask.text.trim(), answer.clone(), about, print, now))?;
+        Ok(ChatReply { messages: messages.into(), left_out, taught })
     }
 
     /// Has Claude write a question of the learner's own, with its marking guide, and keeps it. `question` is what the learner
@@ -616,7 +656,7 @@ mod tests {
     use std::thread::{Scope, ScopedJoinHandle};
     use std::{fs, thread};
 
-    use bob_core::{DeepDive, Difficulty, OnConflict, Piece, ProposalState, Role, STAGES, SaveBoard, StageGuide};
+    use bob_core::{DeepDive, Difficulty, OnConflict, Piece, ProposalState, Role, STAGES, SaveBoard, StageGuide, Teaching};
     use serde_json::json;
 
     use super::*;
@@ -728,11 +768,15 @@ mod tests {
                 text: " What is a cache?\n".into(),
                 design: Design::default(),
                 about: None,
+                explains: false,
             }
         }
 
         fn question_about(&self, stage: u8, aim: Aim) -> SendChat {
-            SendChat { about: Some(AboutStage { stage, aim, another: false }), ..self.question("q1") }
+            SendChat {
+                about: Some(AboutStage { stage, aim, another: false, print: Some(format!("print of {stage}")) }),
+                ..self.question("q1")
+            }
         }
 
         fn send_about(&self, stage: u8, aim: Aim) -> Result<ChatReply> {
@@ -743,6 +787,11 @@ mod tests {
         fn marks(&self) -> Vec<Option<bool>> {
             let attempt = self.library.with(|db| db.attempt(&self.board)).unwrap().unwrap();
             attempt.answers.into_iter().map(|answer| answer.ready).collect()
+        }
+
+        /// The steps that the library has for a stage.
+        fn taught(&self, stage: u8) -> Option<Teaching> {
+            self.library.with(|db| db.teaching(&self.board, stage)).unwrap()
         }
 
         /// Has a question of the learner's own written.
@@ -1402,7 +1451,7 @@ mod tests {
         let first = learner.send_about(6, Aim::Solve).unwrap();
         assert!(!learner.seen("rules").unwrap().contains("a really different way"));
         let ask = SendChat {
-            about: Some(AboutStage { stage: 6, aim: Aim::Solve, another: true }),
+            about: Some(AboutStage { stage: 6, aim: Aim::Solve, another: true, print: None }),
             ..learner.question("q2")
         };
         let other = learner.asking.send(&learner.library, &ask, NOW, |_| {}).unwrap();
@@ -1410,6 +1459,132 @@ mod tests {
         let [asked, said] = &other.messages[..] else { panic!("{:?}", other.messages) };
         assert_eq!((asked.stage, asked.aim, said.aim), (Some(6), Aim::Solve, Aim::Solve));
         assert!(said.proposal.is_some() && said.text != first.messages[1].text, "{}", said.text);
+    }
+
+    /// The answer or the drawing may change while Claude judges it, so what counts is what was sent.
+    #[test]
+    fn the_print_of_what_was_sent_is_kept_with_the_verdict() {
+        let learner = Learner::hearing("review").on_an_attempt();
+        learner.send_about(6, Aim::Review).unwrap();
+        let attempt = learner.library.with(|db| db.attempt(&learner.board)).unwrap().unwrap();
+        assert_eq!(attempt.answers[5].judged.as_deref(), Some("print of 6"));
+        assert!(attempt.answers.iter().filter(|answer| answer.judged.is_some()).count() == 1);
+    }
+
+    #[test]
+    fn a_print_that_is_too_long_costs_no_request() {
+        let learner = Learner::hearing("review").on_an_attempt();
+        let with = |print: String| {
+            let about = AboutStage { stage: 6, aim: Aim::Review, another: false, print: Some(print) };
+            learner.asking.send(&learner.library, &SendChat { about: Some(about), ..learner.question("q1") }, NOW, |_| {})
+        };
+        assert!(matches!(with("a".repeat(65)), Err(Error::Invalid(_))));
+        assert!(!learner.was_started() && learner.requests() == 0);
+        assert_eq!(learner.chat(), []);
+        // Characters count, not bytes.
+        assert_eq!(with("\u{e9}".repeat(64)).unwrap().messages.len(), 2);
+    }
+
+    #[test]
+    fn a_stage_is_taught_and_its_steps_are_kept_and_never_told() {
+        // The recordings play the one for the board or the one for the document. BOB Dev plays them beside a solution too.
+        for (answer, stage, begins) in [("teach", 6, "We follow"), ("teach", 4, "We build"), ("solve", 6, "We follow")] {
+            let learner = Learner::hearing(answer).on_an_attempt();
+            let (tell, news) = channel();
+            let on_news = |piece: News<'_>| tell.send(owned(piece)).unwrap();
+            let ask = learner.question_about(stage, Aim::Teach);
+            let reply = learner.asking.send(&learner.library, &ask, NOW, on_news).unwrap();
+            assert!(reply.taught);
+            let [asked, said] = &reply.messages[..] else { panic!("{:?}", reply.messages) };
+            assert_eq!((asked.stage, asked.aim, said.stage, said.aim), (Some(stage), Aim::Ask, Some(stage), Aim::Ask));
+            assert!(said.text.starts_with(begins) && said.proposal.is_none(), "{said:?}");
+            assert_eq!(learner.chat(), reply.messages);
+            // The screen hears the words, and nothing of the steps.
+            assert_eq!(news.try_iter().collect::<String>().trim_end(), said.text);
+            assert!(!said.text.contains("\"do\""), "{}", said.text);
+            let kept = learner.taught(stage).unwrap();
+            assert_eq!((kept.stage, kept.print, kept.made_at), (stage, Some(format!("print of {stage}")), NOW));
+            assert_eq!(kept.steps.len(), 4);
+            assert!(learner.seen("rules").unwrap().contains("Mode: Teach"));
+        }
+        // No other answer teaches.
+        let learner = Learner::hearing("teach").on_an_attempt();
+        assert!(!learner.send_about(6, Aim::Ask).unwrap().taught);
+        assert_eq!(learner.taught(6), None);
+    }
+
+    #[test]
+    fn an_answer_with_too_few_steps_is_none_and_the_old_ones_stay() {
+        let learner = Learner::hearing("teach").on_an_attempt();
+        learner.send_about(6, Aim::Teach).unwrap();
+        let before = (learner.chat(), learner.taught(6));
+        learner.write("answer", "own");
+        let step = |title: &str| json!({ "do": "step", "title": title, "what": "It is read." }).to_string();
+        let two = format!("So.\n<changes>\n{}\n{}\n</changes>", step("One"), step("Two"));
+        let cut = [
+            come(&two),
+            json!({ "type": "stream_event", "event": { "type": "message_delta", "delta": { "stop_reason": "max_tokens" } } }),
+            ends(&two),
+        ];
+        for lines in [
+            ends("I would rather talk.").to_string(),
+            ends("<changes>\n</changes>").to_string(),
+            ends(&format!("So.\n<changes>\n{}\n</changes>", step("One"))).to_string(),
+            // It reached the length limit, so what it had yet to say is missing.
+            cut.map(|line| line.to_string()).join("\n"),
+        ] {
+            learner.will_hear(&lines);
+            assert_eq!(sentence(learner.send_about(6, Aim::Teach)), "Claude's steps were not complete. Try again.", "{lines}");
+            assert_eq!((learner.chat(), learner.taught(6)), before, "{lines}");
+        }
+        // The same two steps in a whole answer, which has no words beside them.
+        learner.will_hear(&ends(two.trim_start_matches("So.\n")).to_string());
+        let reply = learner.send_about(6, Aim::Teach).unwrap();
+        assert_eq!(reply.messages[1].text, "Here is this stage, step by step.");
+        assert_eq!(learner.taught(6).unwrap().steps.len(), 2);
+    }
+
+    #[test]
+    fn a_stop_while_it_teaches_keeps_nothing_and_leaves_the_old_steps() {
+        let learner = Learner::hearing("teach").on_an_attempt();
+        learner.send_about(6, Aim::Teach).unwrap();
+        let before = (learner.chat(), learner.taught(6));
+        learner.write("answer", "own");
+        learner.forget_what_was_seen();
+        let step = json!({ "do": "step", "title": "One", "what": "It is read." });
+        learner.will_hear(&format!("{}\n#hang 30\n", come(&format!("So.\n<changes>\n{step}\n{step}\n"))));
+        let (tell, news) = channel();
+        let ask = learner.question_about(6, Aim::Teach);
+        let reply = thread::scope(|scope| {
+            let sending =
+                scope.spawn(|| learner.asking.send(&learner.library, &ask, NOW, move |piece| drop(tell.send(owned(piece)))));
+            assert_eq!(news.recv_timeout(LONG).unwrap().trim_end(), "So.");
+            learner.asking.stop("q1");
+            sending.join().unwrap().unwrap()
+        });
+        assert_eq!((reply.messages, reply.taught), (vec![], false));
+        assert_eq!((learner.chat(), learner.taught(6)), before);
+    }
+
+    /// There is no stage there, and what counts is the last proposal of the board.
+    #[test]
+    fn a_proposal_on_a_board_of_the_learners_own_is_explained() {
+        let learner = Learner::hearing("solve");
+        let explain = |explains| SendChat { text: "Explain what you proposed.".into(), explains, ..learner.question("q2") };
+        let ask = |explains| learner.asking.send(&learner.library, &explain(explains), NOW, |_| {}).unwrap();
+        ask(false);
+        let of_the_rules = "Go through these changes";
+        assert!(!learner.seen("rules").unwrap().contains(of_the_rules), "nothing was proposed yet");
+        ask(false);
+        assert!(!learner.seen("rules").unwrap().contains(of_the_rules), "the words alone say nothing");
+        // The recording proposes something with every answer.
+        let explained = ask(true);
+        assert_eq!(proposed(&explained.messages), [None, None]);
+        assert!(!explained.messages[1].text.is_empty());
+        assert!(learner.seen("rules").unwrap().contains(of_the_rules));
+        let input = learner.seen("input").unwrap();
+        assert!(input.contains(r#"{"do":"connect","from":"Post service","to":"New posts""#), "{input}");
+        assert_eq!(learner.chat().iter().filter(|message| message.stage.is_none()).count(), 6);
     }
 
     /// Claude would answer without the question and its guide, and the plan would pay for that.
@@ -1461,7 +1636,7 @@ mod tests {
     /// The marking guide opens in stage 9, and Claude is told of it with every message about a stage.
     #[test]
     fn the_guide_does_not_reach_the_screens_through_a_message() {
-        let aims = [Aim::Ask, Aim::Review, Aim::Solve, Aim::Compare];
+        let aims = [Aim::Ask, Aim::Review, Aim::Solve, Aim::Compare, Aim::Teach];
         let answers = ["review", "solve", "cut", "limit", "declined", "signed-out", "credits", "key", "billed-words", "nonsense"];
         for (answer, aim) in answers.map(|answer| (answer, Aim::Review)).into_iter().chain(aims.map(|aim| ("solve", aim))) {
             let learner = Learner::hearing(answer).on_an_attempt();
@@ -1686,6 +1861,7 @@ mod tests {
                 note: "long ".repeat(400),
                 details: Vec::new(),
                 group: None,
+                comment: String::new(),
             })
             .collect();
         let reply = learner.asking.send(&learner.library, &second, NOW, |_| {}).unwrap();

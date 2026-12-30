@@ -1,16 +1,20 @@
 // The pieces, groups and shapes, floating over the canvas. A row is dragged to where it should lie, or pressed to be
 // put in the middle of what shows. By its top edge the palette itself is dragged to a side or anywhere over the canvas.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { Bob } from "../canvas/bob.ts";
 import type { New } from "../canvas/elements.ts";
 import { isComposing } from "../canvas/field.ts";
+import { underTools } from "../canvas/floating.ts";
 import { keepKeys } from "../canvas/scene.ts";
-import { GROUPS, family, iconOf, sections, type Entry } from "../catalogue/catalogue.ts";
+import { GROUPS, KINDS, family, iconOf, sections, type Entry } from "../catalogue/catalogue.ts";
 import { iconUrl } from "../catalogue/icons.ts";
 import { packIcons } from "../catalogue/packs.ts";
 import { search, withNamed } from "../catalogue/search.ts";
 import { vendorOf } from "../catalogue/vendor.ts";
+import { familyOf, familyOfKind, type Family } from "../pieces/family.ts";
 import { lineStyle } from "../pieces/group.ts";
 import { SHAPES } from "../pieces/shapes.ts";
+import { Dot } from "./Dot.tsx";
 import { freeAt, landing, otherSide, type Place } from "./dock.ts";
 import { useDrag } from "./useDrag.ts";
 import "../styles/palette.css";
@@ -26,12 +30,23 @@ type Row = {
   picture?: string;
   /** The line of a group type's small outline. */
   outline?: "solid" | "dashed";
+  /** Whose colour a part will have on the board. */
+  of?: Family;
 };
 
-type Section = { id: string; title: string; folded: boolean; rows: (Row & { more?: Row[] })[] };
+/** `of` is the family of most of its parts. A vendor's are of all families. */
+type Section = { id: string; title: string; folded: boolean; of?: Family; rows: (Row & { more?: Row[] })[] };
 
-const row = (what: New, name: string, look?: Pick<Row, "picture" | "outline">): Row => ({ key: JSON.stringify(what), what, name, ...look });
-const pieceRow = (e: Entry) => row({ piece: e.id }, e.name, { picture: iconUrl(iconOf({ catalogue: e.id, kind: e.kind, generic: e.generic })) });
+const row = (what: New, name: string, look?: Pick<Row, "picture" | "outline" | "of">): Row => ({ key: JSON.stringify(what), what, name, ...look });
+const pieceRow = (e: Entry) => {
+  const known = { catalogue: e.id, kind: e.kind, generic: e.generic };
+  return row({ piece: e.id }, e.name, { picture: iconUrl(iconOf(known)), of: familyOf(known) });
+};
+/** The family of a kind of parts: that of the part it falls back on. */
+const familyOfAll = (section: string): Family | undefined => {
+  const kind = KINDS.find(({ id }) => id === section);
+  return kind && familyOfKind(kind.fallback);
+};
 
 const groupRows = GROUPS.map((g) => row({ group: g.id }, g.name, { outline: lineStyle(g.id) }));
 const shapeRows = SHAPES.map((s) => row({ shape: s.id }, s.name));
@@ -42,6 +57,7 @@ const allSections = (): Section[] => [
     id,
     title,
     folded,
+    of: familyOfAll(id),
     rows: entries.map((e) => {
       const technologies = e.generic === null ? family({ catalogue: e.id, kind: e.kind, generic: null }).filter((t) => t.id !== e.id) : [];
       return { ...pieceRow(e), more: technologies.map(pieceRow) };
@@ -89,14 +105,21 @@ function remember(open: Record<string, boolean>): void {
   }
 }
 
+/** On less of a canvas than this there is no room beside Excalidraw's tools. */
+const NARROW = 730;
+
 type Props = {
+  bob: Bob;
   /** `at` is where a dragged row was let go of over the canvas, or null for the middle of what shows. */
   onPlace: (what: New, at: { clientX: number; clientY: number } | null) => void;
   place: Place;
   onMove: (place: Place) => void;
 };
 
-export function Palette({ onPlace, place, onMove }: Props) {
+export function Palette({ bob, onPlace, place, onMove }: Props) {
+  const { look, style } = useSyncExternalStore(bob.watch, bob.view);
+  /** Icons have no colours of families. */
+  const dot = (of: Family | undefined) => of && style === "drawn" && <Dot family={of} look={look} />;
   const aside = useRef<HTMLElement>(null);
   /** The canvas's size, by which a free palette is kept on it. The palette's parent is exactly as large. */
   const [canvas, setCanvas] = useState({ width: 0, height: 0 });
@@ -130,7 +153,8 @@ export function Palette({ onPlace, place, onMove }: Props) {
     },
   });
   const free = carried ?? (place.dock === "free" ? place : null);
-  const spot = free && freeAt(free, canvas);
+  // The tools take the whole width of a canvas that lies under something: there it stands below them, also when it was let go of higher.
+  const spot = free && freeAt(free, canvas, canvas.width < NARROW ? underTools(canvas.width) : 0);
   const other = otherSide(place, canvas.width);
   const toOther = `Move to the ${other} side`;
   const stands = place.dock === "free" ? "Pieces free over the canvas" : `Pieces at the ${place.dock} side`;
@@ -155,8 +179,9 @@ export function Palette({ onPlace, place, onMove }: Props) {
     setWidened(next);
   };
 
-  const button = ({ key, what, name, from, picture, outline }: Row) => (
+  const button = ({ key, what, name, from, picture, outline, of }: Row) => (
     <button type="button" className="part" onPointerDown={(e) => start(e, key, name, picture)} onClick={() => onPlace(what, null)}>
+      {dot(of)}
       {picture && <img src={picture} alt="" width={24} height={24} draggable={false} />}
       {outline && <span className={`outline ${outline}`} aria-hidden="true" />}
       <span>
@@ -218,12 +243,13 @@ export function Palette({ onPlace, place, onMove }: Props) {
             ))}
           </ul>
         ) : (
-          sectionsNow().map(({ id, title, folded, rows }) => {
+          sectionsNow().map(({ id, title, folded, of, rows }) => {
             const shown = open[id] ?? !folded;
             return (
               <section key={id}>
                 <h2>
                   <button type="button" className="fold" aria-expanded={shown} onClick={() => toggle(id, !shown)}>
+                    {dot(of)}
                     {title}
                   </button>
                 </h2>

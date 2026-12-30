@@ -228,11 +228,16 @@ export function createAttempt(ports: AttemptPorts) {
     saver.changed();
   }
 
-  function append(stage: number, lines: readonly string[]): void {
+  /** The answer of a stage with each of these lines under it, as a point of a list. Undefined when it stays as it is. */
+  function withLines(stage: number, lines: readonly string[]): string | undefined {
     const old = now.attempt?.answers[stage - 1]?.text;
-    if (old === undefined || lines.length === 0) return;
+    if (old === undefined || lines.length === 0) return undefined;
     const above = old === "" || old.endsWith("\n") ? old : `${old}\n`;
-    type(stage, above + lines.map((line) => `- ${line}`).join("\n"));
+    return above + lines.map((line) => `- ${line}`).join("\n");
+  }
+  function append(stage: number, lines: readonly string[]): void {
+    const next = withLines(stage, lines);
+    if (next !== undefined) type(stage, next);
   }
 
   return {
@@ -255,14 +260,28 @@ export function createAttempt(ports: AttemptPorts) {
       if (composed === stage) waiting.push(add);
       else add();
     },
+    /** Whether the library would still take the answer with these lines in it. */
+    fits: (stage: number, lines: readonly string[]): boolean => !tooLong(withLines(stage, lines) ?? ""),
     /** The stage in whose field a word is being composed, or null at its end. BOB changes nothing in that field meanwhile. */
     composing(stage: number | null): void {
       composed = stage;
       if (stage === null) letIn();
     },
-    /** The library keeps the mark with the review itself; this shows it. */
-    judged(stage: number, ready: boolean): void {
-      change(withAnswer(stage, { ready }));
+    // The library keeps these by itself, with the answer of Claude or by a command of its own. This shows them.
+    /** `print` is of what was judged, and not of what stands there by now. A review can lack its verdict. */
+    judged(stage: number, ready: boolean | null, print: string | null): void {
+      change(withAnswer(stage, { ready, judged: print }));
+    },
+    /** The learner has a solution of BOB's for the stage. */
+    solved(stage: number): void {
+      change(withAnswer(stage, { solved: true }));
+    },
+    compared(print: string | null): void {
+      change((attempt) => ({ ...attempt, compared: print }));
+    },
+    /** `at` is in seconds, or null for a question that goes on. */
+    finished(at: number | null): void {
+      change((attempt) => ({ ...attempt, finished_at: at }));
     },
     /** True when the library has every word. */
     async flush(): Promise<boolean> {

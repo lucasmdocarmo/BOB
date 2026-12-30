@@ -264,7 +264,7 @@
         "lines": [
           "These calls are our API: all that others can ask of us. GET only reads, so it does no harm to ask again. POST changes something.",
           "Taking a seat and paying are two calls. Between them a person looks for a bank card, and that can take minutes.",
-          "A hold leads to one order. So when Ana presses \"Pay\" twice, the second call finds order 7 and makes no new one."
+          "A hold leads to one order: its number may stand in the orders only once. So when Ana presses \"Pay\" twice, even at the same moment, both calls end at order 7."
         ]
       },
       {
@@ -306,14 +306,14 @@
         "sketch": {
           "pieces": [
             {
-              "key": "ana",
+              "key": "buyer",
               "entry": "user",
               "name": "Ana",
               "x": 0,
               "y": 0
             },
             {
-              "key": "shop",
+              "key": "booking",
               "entry": "service",
               "name": "What we build",
               "x": 400,
@@ -329,61 +329,66 @@
           ],
           "joints": [
             {
-              "from": "ana",
-              "to": "shop",
+              "from": "buyer",
+              "to": "booking",
               "says": "look, take, order"
             },
             {
-              "from": "shop",
+              "from": "booking",
               "to": "pay",
               "says": "order 7"
             },
             {
-              "from": "ana",
+              "from": "buyer",
               "to": "pay",
               "says": "card number"
             },
             {
               "from": "pay",
-              "to": "shop",
+              "to": "booking",
               "says": "paid"
+            },
+            {
+              "from": "booking",
+              "to": "buyer",
+              "says": "ticket, by mail"
             }
           ]
         },
         "path": [
           {
-            "from": "ana",
-            "to": "shop",
+            "from": "buyer",
+            "to": "booking",
             "says": "Ana opens event 12. We read the event and its seats, and write nothing."
           },
           {
-            "from": "ana",
-            "to": "shop",
+            "from": "buyer",
+            "to": "booking",
             "says": "Ana takes seat 4. We write hold 31, and answer \"yours\"."
           },
           {
-            "from": "ana",
-            "to": "shop",
+            "from": "buyer",
+            "to": "booking",
             "says": "Ana presses \"Pay\". We write order 7, and the number of the hold in it."
           },
           {
-            "from": "shop",
+            "from": "booking",
             "to": "pay",
             "says": "\"Order 7 costs 80 euros.\" The company answers with the address of its page, and we send Ana there."
           },
           {
-            "from": "ana",
+            "from": "buyer",
             "to": "pay",
             "says": "Ana types the card number on that page. Nothing of it comes to us."
           },
           {
             "from": "pay",
-            "to": "shop",
+            "to": "booking",
             "says": "\"Order 7 is paid.\" We write the number of the payment beside the order. Now seat 4 is sold."
           },
           {
-            "from": "shop",
-            "to": "ana",
+            "from": "booking",
+            "to": "buyer",
             "says": "We make the ticket, and send it by mail."
           }
         ]
@@ -432,10 +437,8 @@
                 "y": 10,
                 "details": [
                   "events",
-                  "seats",
-                  "orders"
-                ],
-                "later": "one-owner"
+                  "seats"
+                ]
               }
             ],
             "join": [
@@ -505,6 +508,12 @@
           "id": "take",
           "title": "Take a seat",
           "grows": {
+            "change": [
+              {
+                "key": "db",
+                "later": "one-owner"
+              }
+            ],
             "part": [
               {
                 "from": "buyer",
@@ -568,6 +577,16 @@
                 "later": "hold"
               }
             ],
+            "change": [
+              {
+                "key": "db",
+                "details": [
+                  "events",
+                  "seats",
+                  "orders"
+                ]
+              }
+            ],
             "join": [
               {
                 "from": "booking",
@@ -578,6 +597,11 @@
                 "from": "pay",
                 "to": "booking",
                 "says": "paid"
+              },
+              {
+                "from": "booking",
+                "to": "buyer",
+                "says": "ticket, by mail"
               }
             ]
           },
@@ -645,6 +669,12 @@
                   "ticket, then mail",
                   "notes in Tickets"
                 ]
+              }
+            ],
+            "part": [
+              {
+                "from": "booking",
+                "to": "buyer"
               }
             ],
             "join": [
@@ -812,6 +842,7 @@
           "The payment company stops. Nobody can pay, so nothing is sold. But people can still find events, and the page tells them to try again later.",
           "One server stops. The others get its requests. Whoever was just being served presses again.",
           "The payment company was being served too, and it does not press. So we answer \"got it\" only once the payment is written. Without that answer, the company sends its news again.",
+          "And if the news never comes? Then we ask. A small job asks the company about each order that still waits. Chapter 8 draws it.",
           "The load balancer stops. Then nobody gets in. So there are two of it, and the second takes over."
         ]
       },
@@ -835,12 +866,14 @@
         "answers": [
           1,
           2,
-          3
+          3,
+          4
         ],
         "lines": [
           "Card numbers never come to us. What we don't have, nobody can steal from us.",
           "Anybody who finds the address for \"order 7 is paid\" can call it. So we look at the signature first, and throw away what has no right one.",
-          "Order 7 is Ana's. If somebody else asks for it, the answer is no. The service checks this at each call, because people can change what a page sends."
+          "Order 7 is Ana's. If somebody else asks for it, the answer is no. The service checks this at each call, because people can change what a page sends.",
+          "Somebody could take the whole hall and never pay. Then nobody else gets a seat. So one person can hold at most six seats."
         ]
       },
       {
@@ -1672,7 +1705,7 @@
               {
                 "from": "job",
                 "to": "pay",
-                "says": "\"Send the money back.\" The job reads the saved line, and sends it under the same number each time, so a second try does not pay twice. Once the company says that it is done, the job notes it, and sends it no more."
+                "says": "\"Send the money back.\" The job reads the saved line, and sends it under the same number each time, so a second try does not pay twice. The company may forget that number after a day. So a later try first asks whether the money went back. Once the company says that it is done, the job notes it, and sends it no more."
               }
             ],
             "meets": [
@@ -1794,7 +1827,7 @@
                 ]
               },
               "how": "More copies of the service start before ten. Each takes its part of the crowd.",
-              "costs": "The copies all write to the same database. That is where it is full. More servers only bring the crowd there faster.",
+              "costs": "The copies all write to the same database. That is the part that cannot keep up. More servers only bring the crowd there faster.",
               "rightWhen": "The work is done in the servers themselves, such as making pictures smaller."
             },
             {
@@ -2043,7 +2076,7 @@
               ]
             }
           ],
-          "theory": "When more comes in than can be done, a line grows somewhere. Let it grow in a place that you chose, outside of the part that is full. Deciding at the door how many get in is called admission control.",
+          "theory": "When more comes in than can be done, a line grows somewhere. Let it grow in a place that you chose, outside of the part that cannot keep up. Deciding at the door how many get in is called admission control.",
           "remember": "A crowd at the counter stops the counter. A crowd at the door only waits.",
           "again": [
             "Coding contests: everybody sends a program in the last minute.",
@@ -2096,9 +2129,9 @@
                 "says": "Ana gets place 7,412, and sees it move. Whoever waits loads only this small page, and no seat map."
               },
               {
-                "from": "room",
-                "to": "buyer",
-                "says": "About 15 seconds later it is Ana's turn. Ana's page gets a signed pass."
+                "from": "buyer",
+                "to": "room",
+                "says": "About 15 seconds later it is Ana's turn. Ana's page asks again, and gets a signed pass."
               },
               {
                 "from": "buyer",
@@ -2106,9 +2139,9 @@
                 "says": "Ana takes seat 4, and the pass goes along. The booking service checks it."
               },
               {
-                "from": "room",
-                "to": "buyer",
-                "says": "After 100 seconds all seats are on hold. The room stops, and says: \"Some may come back.\" When holds end, it lets in as many people as there are free seats. Only when all are sold does it say \"sold out\"."
+                "from": "buyer",
+                "to": "room",
+                "says": "After 100 seconds all seats are on hold. The room lets nobody in, and tells whoever asks: \"Some may come back.\" When holds end, it lets in as many people as there are free seats. Only when all are sold does it say \"sold out\"."
               }
             ],
             "meets": [
@@ -2484,7 +2517,7 @@
               {
                 "from": "booking",
                 "to": "db",
-                "says": "Once a second, one server reads the seats. A seat whose hold is over counts as free."
+                "says": "Once a second, one server reads the seats. A seat that is not sold, and whose hold is over, counts as free."
               },
               {
                 "from": "booking",
@@ -3401,7 +3434,7 @@
         {
           "type": "More machines",
           "fit": "no",
-          "why": "All of them would write to the same database, and that is what is full.",
+          "why": "All of them would write to the same database, and that is what cannot keep up.",
           "take": [],
           "sketch": {
             "pieces": [

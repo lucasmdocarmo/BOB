@@ -44,7 +44,7 @@ test("what lies under the document at the left is not free either, and what stan
   assert.deepEqual(freeRoom(under(), false), { ...ROOM, left: 348 });
   assert.deepEqual(freeRoom(under({ palette: "left" }), false), { ...ROOM, left: 536 });
   assert.equal(freeRoom(under(), true).left, freeRoom(drawing([]), true).left + 340, "the style panel too");
-  assert.deepEqual(freeRoom(under({ covered: 340 }), false), { ...ROOM, left: 348, right: 652 }, "with the chat at the other side");
+  assert.deepEqual(freeRoom(under({ covered: 340 }), false), { ...ROOM, left: 348, right: 652, top: 114 }, "with the chat at the other side, and the tools in three rows");
   assert.deepEqual([shows(area(300, 300, 48, 72), under()), shows(area(290, 300, 48, 72), under())], [true, false]);
 });
 test("a piece that shows whole in the free room stays where it is", () => {
@@ -272,4 +272,10 @@ test("the bar for many goes by those that have a place, and the name field by th
   assert.deepEqual(selectedArea(pressed, drawing(all, { selected })), area(624, 200, 48, 72));
   by(all, "q-caption").y = NaN;
   assert.deepEqual(named(all, "q").box, { x: 624, y: 256, width: 48, height: 18 });
+});
+
+test("where little of the canvas is seen its tools take more rows, and what floats keeps under them", () => {
+  const top = (covered, more = {}) => freeRoom(drawing([], { width: 1320, coveredLeft: 340, covered, ...more }), false).top;
+  assert.deepEqual([top(340), top(380), top(381), top(622), top(623)], [64, 64, 92, 92, 114]);
+  assert.equal(freeRoom(drawing([], { width: 700 }), false).top, 64, "the phone layout has its own");
 });

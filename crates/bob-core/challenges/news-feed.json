@@ -1,141 +1,177 @@
 {
   "title": "News feed",
   "difficulty": "hard",
-  "brief": "Design the news feed of a social network. People follow others, write posts, and see the posts of those they follow when they open the app. 300 million people use it every day; each of them opens the feed 10 times a day and writes a post once in 5 days. A person follows 200 others on average, and some people are followed by millions. The first page of the feed has to be there within 500 ms. A new post may take up to a minute to appear.",
+  "brief": "Design the news feed of a social network. People follow others and write posts. When they open the app, they see the posts of those they follow. This list is the feed. Anybody can follow anybody. But a person can block somebody, who then no longer sees their posts. 300 million people use the app every day. Each of them opens the feed 10 times a day, and writes one post every 5 days. A person follows 200 others on average. A few people have 10 million followers. The first page of the feed has 20 posts. It has to be there within 500 ms, which is half a second. A new post may take up to a minute to reach the followers, whoever wrote it.",
   "stages": [
     {
-      "question": "What would make somebody say that their feed is broken?",
+      "question": "Make a list of what people can do with the feed. Then write how well each must work, with numbers. Also write what must never happen, and what you leave out. Enough: 4 or 5 actions, 3 targets with a number, 2 things that must never happen, 2 left out.",
       "covers": [
-        "Names the few things the system has to do: write a post, follow and unfollow somebody, open the feed and scroll on to older posts. All other parts of a social network can be left out at first.",
-        "Says what is out of scope, for example likes, comments, search, advertising and messages. The brief asks for the feed, and each of these is a big question of its own.",
-        "Decides the order of the feed, or asks for it. Newest first is simple, and everybody can check it. An order by a score can show what fits a person better, but needs data about them and one more step inside the 500 ms. Both are right when the choice is made openly.",
-        "Turns \"within 500 ms\" into something to measure: for example for 99 of 100 openings, for a first page of about 20 posts, and measured in the app or at our servers. An average would hide the slow ones.",
-        "Uses the minute that a post may take: work after posting can be done in the background, and two people need not see the same feed at the same moment. But authors look for their own post at once, so for them it has to be there right away.",
-        "Says what matters more when something breaks: a feed that is some minutes old is better than an error, because opening the feed is what people do most.",
-        "Says what may no longer be seen, and how soon: a deleted post, a post of somebody who was unfollowed, a post of somebody who has blocked the reader. A late new post annoys; a deleted post that stays can do harm.",
-        "Says whether posts can hold photos or video. The brief leaves it open. Text only is fine when it is said; with photos, the files need a way of their own, because they are far bigger than the text."
+        "Names the few things people do: write and delete a post, follow and unfollow somebody, open the feed, and scroll to older posts.",
+        "Says what is left out, such as likes, comments, search, advertising and messages. Each of them is a large question of its own.",
+        "Decides the order of the posts. Newest first is simple, and everybody can check it. An order by what a person likes needs more data and one more step. Both can be right.",
+        "Makes \"within 500 ms\" measurable: for 99 of 100 openings, and measured in the app or at our servers. An average would hide the slow ones.",
+        "Uses the minute that a new post may take, so work after posting can wait. But authors look for their own post at once, so they must see it right away.",
+        "Says what matters more when something breaks. A feed that is some minutes old is better than an error, because opening the feed is what people do most.",
+        "Says what must no longer be shown, and how soon: a deleted post, or a post of somebody who was unfollowed or who blocked the reader. A deleted post that stays can do harm.",
+        "Says whether posts can have photos or video. Text alone is fine when it is said. Photos are far larger than text, so they need a way of their own."
       ],
       "mistakes": [
-        "Lists a dozen features and no number, so later no choice can be judged by the requirements.",
-        "Lets the author wait a minute for their own post. They will think it was lost and post it again.",
-        "Promises that all followers see a post at the same moment. The brief does not ask for it, and it would make every part slower.",
-        "Passes over the people who are followed by millions, although the brief names them. They change the design more than any other line.",
-        "Starts with the solution, such as a cache for each person, before it is clear what a good feed is."
+        "Lists a dozen features and no number. Then no later choice can be checked against the requirements.",
+        "Lets authors wait a minute for their own post. They think it was lost, and post it again.",
+        "Promises that all followers see a post at the same moment. The brief does not ask for it, and it makes every part slower.",
+        "Says nothing about people who are followed by millions, although the brief names them. They change the design more than anything else.",
+        "Starts with a solution, such as a cache for each person, before it is clear what a good feed is."
       ]
     },
     {
-      "question": "How much work is hidden behind one post, and how much behind one look at the feed?",
+      "question": "Make rough sums with round numbers. Work out posts and opened feeds a second. How many followers do all posts reach a second, and one post of the most followed person? How much data a year? Choose missing numbers. Form: \"30 guests x 2 cups = 60 cups, so 2 boxes.\" Enough: 5 sums with a \"so\".",
       "covers": [
-        "Opening the feed: 300 million people 10 times a day is 3 billion a day, about 35,000 a second. With three times the average at the busiest time, about 100,000 a second. The factor is an assumption; another one is fine when it is named.",
-        "Posts: 300 million people once in 5 days is 60 million a day, about 700 a second. The feed is opened 50 times as often as a post is written, so the design should make opening cheap, even if posting costs more.",
-        "Putting each post into the feeds of all followers: every follow has two ends, so 200 followed on average also means about 200 followers on average. 60 million posts times 200 is 12 billion entries a day, about 140,000 a second, and more if people with many followers also post more often.",
-        "Making the feed only when it is opened: 35,000 openings a second times 200 followed people is about 7 million lists of posts to look at each second. That is 50 times the number of entries of the other way.",
-        "Looks at one post of somebody with 10 million followers: 10 million entries, and within the minute about 170,000 a second. For that minute, this one post is more work than all other posts together on average. So the average of 200 hides the hardest case.",
-        "Memory for feeds made in advance: the newest 500 entries at 16 bytes (post and author) are 8 KB for a person and 2.4 TB for 300 million, before copies and what the store itself needs. That fits in the memory of a group of servers, not of one.",
-        "Posts: at about 1 KB each, 60 GB a day and about 22 TB a year, before copies. If one post in five had a photo of 1 MB, the photos would be 12 TB a day, 200 times the text, and pages of 20 posts would send out about 140 GB of photos a second. So photos need a store of their own and servers near the readers.",
-        "Who follows whom: 300 million times 200 is 60 billion records. At 16 bytes each that is about 1 TB, and twice as much when it is kept in both directions. People who do not come every day add to it."
+        "300 million people open the feed 10 times a day. That is 3 billion a day, or about 35,000 a second. With an assumed three times as many at the busiest time, about 100,000.",
+        "One post every 5 days from 300 million people is 60 million a day, about 700 a second. The feed is opened 50 times as often, so opening must be cheap.",
+        "If people follow 200 others on average, they also have 200 followers on average. Putting 60 million posts into 200 feeds each is 12 billion entries a day, about 140,000 a second.",
+        "Another way is to make each feed when it is opened. 35,000 openings a second, times 200 people, are about 7 million lists a second. That is 50 times as much.",
+        "One post of somebody with 10 million followers makes 10 million entries. Within a minute, that is about 170,000 a second, more than all other posts together on average.",
+        "The newest 500 entries for each feed, at 16 bytes, are 8 KB for a person and 2.4 TB for 300 million. That needs the memory of several servers, and not of one.",
+        "Posts of about 1 KB are 60 GB a day, or 22 TB a year. If one in five has a photo of 1 MB, photos are 12 TB a day, 200 times as much.",
+        "300 million people times 200 are 60 billion follows. At 16 bytes each, that is about 1 TB, and twice as much when it is kept in both directions."
       ],
       "mistakes": [
-        "Counts 700 posts a second, calls it little, and forgets that each of them may have to reach 200 people.",
-        "Uses the average of 200 followers for everybody, and so never meets the post that has to reach 10 million.",
-        "Copies the whole post into every feed: 12 billion copies of 1 KB are 12 TB a day. Entries of 16 bytes that only point to the post are about 190 GB.",
-        "Gives only averages. Many people open the app at the same time of the day, and the 500 ms have to hold then too.",
-        "Lists the numbers and does not say what follows from them. The 50 to 1 between opening and posting, for example, should shape the whole design."
+        "Counts 700 posts a second, calls it little, and forgets that each may have to reach 200 people.",
+        "Uses the average of 200 followers for everybody, and so never sees the post that has to reach 10 million people.",
+        "Copies the whole post into every feed. 12 billion copies of 1 KB are 12 TB a day. Entries of 16 bytes that only point to the post are about 190 GB.",
+        "Gives only averages. Many people open the app at the same time of the day, and the 500 ms must hold then too.",
+        "Lists the numbers, and does not say what follows from them."
       ]
     },
     {
-      "question": "Somebody scrolls down while new posts keep coming in: how does the app ask for the next page?",
+      "question": "Make a list of the things that the system must remember (entities). Write the id and the fields of each. The id tells it from all others, and the fields say what is known about it. Write how the things belong together, and what must be unique. Enough: 3 to 5 things.",
       "covers": [
-        "The calls: write a post, delete a post, follow, unfollow, and get a page of my feed. Whose feed it is comes from the sign-in and not from a field in the call, or anybody could read the feed of somebody else.",
-        "The next page is asked for by the last post seen (\"20 posts older than this one\"), not by a page number. New posts push all others down, so page 2 by number would show again what was on page 1. With an order by score, the list has to stay the same during a visit: for example, the server keeps it, and the app asks for what comes after the last post in it.",
-        "The id of a post sorts by time and is made without one central counter, for example time, number of the server and a small counter in one number. The clocks of servers differ a little, so posts of the same moment can change places. In a feed this does no harm.",
-        "The record of a post: id, author, text, time, and the addresses of its photos if there are any. The photo files themselves are kept elsewhere.",
-        "The record of a follow: who, whom, since when. It is kept in both directions, because there are two questions: whom do I follow, and who follows me. Split over many machines, one direction alone would force one of the questions to ask all of them.",
-        "The entry of a feed holds only the ids of the post and its author, not the text. A changed or deleted post is then changed in one place. The cost: one more step to fetch the posts, done for the whole page in one go.",
-        "Writing a post carries an id made by the app. If the answer gets lost and the app tries again, the server knows the post and does not store it twice.",
-        "The answer for a page holds all that the app shows: text, name and picture address of the author, time. If the app had to ask again for each post, a slow phone network would use up the 500 ms with waiting."
+        "Names the few things: person, post, follow, and the feed of a person.",
+        "A post has a number of its own (an id), its author, its text and its time. Photo files are kept elsewhere, and the post has only their addresses.",
+        "The id of a post sorts by time, and no single counter gives it out. For example, time, server number and a small counter together make one number.",
+        "A follow says who follows whom, and since when. It is a record of its own, because one person can have millions of followers.",
+        "There are two questions about follows: whom do I follow, and who follows me? Both must be quick, so follows are kept in both directions.",
+        "An entry of a feed has only the ids of the post and its author. The text stays in one place, so a changed or deleted post is changed only there.",
+        "A deleted post, and a block between two people, are remembered too. Otherwise nobody knows what must no longer be shown."
+      ],
+      "mistakes": [
+        "Keeps all followers in one field of a person. With millions of followers, this record is too large to read or to change.",
+        "Copies the text of a post into each feed. After a change or a delete, millions of copies are wrong.",
+        "Keeps photo files in the same record as the text. This makes every read and every copy of the posts slow.",
+        "Adds likes, comments and groups, although the requirements left them out."
+      ]
+    },
+    {
+      "question": "Make a list of the calls. A call is one request from outside, such as \"show my profile\". Write who sends each, what it carries, what comes back, and the answer when it cannot be done. New posts arrive while somebody scrolls: how does page 2 show no post twice? Enough: 4 to 6 calls, 1 way for page 2.",
+      "covers": [
+        "Has calls to write and delete a post, to follow and unfollow somebody, and to get one page of the feed.",
+        "Asks for the next page by the last post seen: \"20 posts older than this one\". New posts at the top then change nothing.",
+        "With an order by what a person likes, the list must stay the same during a visit. For example, the server keeps it, and the app asks for what comes next.",
+        "Whose feed it is comes from the sign-in, and not from a field in the call. Otherwise anybody could read the feed of somebody else.",
+        "Writing a post sends an id made by the app. This id may be stored only once. So when an answer gets lost and the app tries again, there is still one post.",
+        "A page has all that the app shows: text, time, and the name and picture address of the author. If the app asked again for each post, the 500 ms would soon be over.",
+        "Says what comes back when a call cannot be done, for example when a post is too long, or when somebody is not signed in. The app then knows what to show.",
+        "A page has a limit, for example 20 posts, and says whether more follow. Without a limit, one call could ask for everything."
       ],
       "mistakes": [
         "Uses page numbers for a list that grows at the top. Readers then see some posts twice.",
-        "Keeps all followers in one field of the person's record. With millions of followers this record gets too big to read or to change.",
-        "Takes the person whose feed is wanted from the call and does not check it against the sign-in.",
-        "Stores photos in the database beside the text, which makes every read and every copy of that database heavy.",
-        "Has no index for \"the newest posts of this author\", so each look at one author searches through all posts."
+        "Takes the person from the call, and does not check it against the sign-in.",
+        "Sends only ids. The app then needs 20 more calls for one page.",
+        "Answers \"posted\" before the post is stored. It can get lost, and nobody tries again."
       ]
     },
     {
-      "question": "Between the moment somebody posts and the moment a follower sees it, where does the post wait?",
+      "question": "Draw the steps of one post, from pressing \"Post\" until a follower sees it. Number them. Say what may happen later. Write at each step what is read, what is written, and who waits: a person, or nobody. Show no parts yet, such as servers or databases. Let nothing go wrong. Enough: 5 to 8 steps.",
       "covers": [
-        "The way of a post is complete: the post service stores the post, puts a job on a queue and answers the author. Workers take the job, read the list of followers and add the id of the post to their feeds. So the author waits only until the post is stored, not for 200 or for millions of writes.",
-        "The way of an opening is complete: the feed service takes the ids of the person's feed, fetches posts and authors in one go from a cache, leaves out what may no longer be seen, and answers.",
-        "The queue has a reason and a limit: it takes up the busiest time, and the wait in it must stay well below the minute of the brief.",
-        "The posts are read from a cache in front of their store. 35,000 openings a second with 20 posts each are about 700,000 posts a second, and new posts are asked for again and again.",
-        "Says which data must never be lost and which can be made again. Posts and follows are the truth and lie on disk with copies. Feeds can be made again from the two, so they may live in memory. The cost: making them again takes time and load.",
-        "Feeds filled in advance, feeds made on opening, or a mix: each can be right. The first costs many writes, the second many reads while somebody waits, the mix two ways in the code. The drawing shows one of them completely and fits the numbers.",
-        "The author's own new posts are added when they open their feed, or written into it before the answer goes out. So their post is there at once, although the workers have not come to it yet.",
-        "Photos, if they are in scope, go into a file store and reach the reader through servers near them (a CDN). The feed carries only their addresses, so a big photo never holds up the text."
+        "Follows one post to the end: store it, answer the author, bring it to the followers, and show it when a follower opens the app.",
+        "The post is stored before the author gets an answer. After that it can be late, but not lost.",
+        "The author does not wait for the followers. Reaching 200 or millions of them happens afterwards, within the minute of the brief.",
+        "The author sees their own post at once. The answer says how, for example by adding a person's own posts when they open the feed.",
+        "Follows an opening too: get the entries of the feed, fetch posts and authors together, leave out what must not be shown, and answer.",
+        "Says at each step who waits. The follower waits during the whole opening, so its steps must fit into 500 ms.",
+        "Says when the feed is put together: when the post is written, or when the feed is opened. Either is right here, if all steps fit to it."
       ],
       "mistakes": [
-        "Writes into all feeds before it answers the author. With millions of followers that call can take minutes, or break off in the middle.",
-        "Draws only how a post is written or only how a feed is read. The hard part is where the two meet.",
-        "Makes each feed with one database query over follows and posts. This works with little data, but here it would run 35,000 times a second over 200 authors each.",
-        "Puts in a queue without anybody who reads from it, or a cache without saying what is in it.",
-        "Adds many services that nothing in the brief asks for, and leaves the feed itself as one box without a word."
+        "Follows only the writing, or only the reading. The hard part is where the two meet.",
+        "Lets the author wait until all followers have the post. With millions of followers, this takes minutes.",
+        "Fetches the 20 posts one after the other. The times add up while the follower waits.",
+        "Forgets deleted posts. They have to be left out before the answer goes to the follower."
       ]
     },
     {
-      "question": "What happens in your design when the person with the most followers posts right now?",
+      "question": "Draw the parts that do these steps, with arrows between them. Write on each arrow what goes along it. Write where each kind of data is kept, and why there. Mark weak places with \"later\": stages 7 and 8 repair them. Enough: 4 to 7 parts, 2 kinds of data such as posts, 2 weak places.",
       "covers": [
-        "Picks two hard parts and shows with numbers why they are hard: when the work of a feed is done (140,000 entries or 7 million lists a second), and the few people with millions of followers.",
-        "For each part, names at least two ways with their costs before it decides. The choice follows from this brief and is not called the best in general.",
-        "Shows on the canvas where the two kinds of posts come together, if it mixes both ways: the feed made in advance and the newest posts of the big accounts become one list, in the order that was chosen, when the feed is opened.",
-        "Says when the choice would be the other way round. If people opened the feed once a day and posted 10 times a day, making it on opening would cost about 700,000 lists a second, and filling it in advance about 7 million entries a second.",
-        "Splits the 500 ms over the steps of an opening: reading the feed, the posts of big accounts, fetching the posts, the way through the network. Steps that do not need each other run at the same time, so the slowest counts and not the sum.",
-        "Follows one deleted post through the design: the feeds may still hold its id, but the post is gone or marked as deleted when it is fetched, so nobody sees it. Only the post, its copies in caches and its photos on the servers near the readers have to go at once, not millions of feed entries."
+        "If feeds are filled in advance: the service stores the post, and puts a job in a queue, where jobs wait. Workers read the list of followers, and add the post to their feeds.",
+        "If feeds are made on opening: the service asks for the newest posts of all followed people at once, and sorts them. The drawing shows from where.",
+        "Shows one of these two ways, or a mix, completely. Filling in advance costs many writes. Making on opening costs many reads while somebody waits.",
+        "The way of an opening is complete: get the ids, fetch posts and authors together, leave out what must not be shown, and answer.",
+        "A cache, a quick copy in memory, stands before the store of posts. 35,000 openings with 20 posts each are about 700,000 posts a second, often the same ones.",
+        "Says which data is on disk with copies, and which may live in memory. Posts and follows must not get lost. Feeds can be made again from them.",
+        "Gives a reason for each database. For example: posts are read by their id, and follows by person. A key-value database fits both, and a relational one can do it too.",
+        "Photos, if there are any, lie in a file store, and come from servers near the reader (a CDN). The feed has only their addresses, so a photo never delays the text."
       ],
       "mistakes": [
-        "Takes one way for all people and does not see where it fails: millions of writes for one post, or 200 lists for each opening.",
-        "Says \"we put it into a cache\" for each problem, without saying what is stored, under which key and for how long.",
-        "Solves the big accounts with more workers only. The entries still have to be written, and all other posts wait behind them.",
-        "Spends the time on a good order by score, although the feed does not work yet for people with many followers.",
-        "Asks for the 200 lists one after the other. At 5 ms each that alone takes a second."
+        "Draws only how a post is written, or only how a feed is read.",
+        "Makes each feed with one database query over follows and posts. With little data this works. Here it would run 35,000 times a second, over 200 people each.",
+        "Draws a queue that nobody reads from, or a cache without saying what is in it.",
+        "Adds many services that no requirement asks for, and leaves the feed itself as one box without a word.",
+        "Has no quick way to find the newest posts of one author. Each look then searches through all posts."
       ]
     },
     {
-      "question": "Which part could be gone for an hour without anybody seeing an empty feed?",
+      "question": "Write beside your drawing what happens when a part stops, and what people still see. Write what a stranger could try, and what prevents it. Then write what reaches its limit first with ten times the people, and what you do. Enough: 3 parts that stop, 2 dangers, 1 limit, each with its repair.",
       "covers": [
-        "A server with feeds dies: a copy takes over, or the feeds are made again from follows and posts. Until then a feed is put together on opening, only for those who come. Making all of them again at once would overload the stores.",
-        "The queue gets long: posts come later, but none is lost. The age of the oldest job is watched, with an alarm before it reaches the minute, and more workers are added.",
-        "The post service dies after it has stored a post and before the job is on the queue: the post would never reach a feed. One way out is to store the job in the same step as the post and to send it from there; another is to read the jobs from the change log of the database.",
-        "The cache of posts is lost: about 700,000 reads of posts a second would hit the store, even at the average load. The cache is spread over many machines so that one is a small part, has copies, and lets only one request fetch a post that many wait for.",
-        "Parts that only make the feed nicer may fail without stopping it: without the score, the feed is newest first; without photos, the text is still there. For this, each call to such a part has a short time limit.",
-        "At ten times the load: about 350,000 openings, 7,000 posts and 1.4 million feed entries a second. If it comes from ten times the people, the feeds need about 24 TB of memory. A good answer says which part reaches its limit first.",
-        "Says how data is split: feeds by the person who reads them, so that one opening asks one place; posts by their id or by author; follows by the person that the question starts from. Each part has copies on other machines.",
-        "Goes to several regions of the world with a clear rule: people read near them, and posts are copied between the regions with a delay that the minute allows. The cost: more copies, and a region that is cut off shows older posts for a while."
+        "A server with feeds stops. A copy takes over, or feeds are made again from follows and posts, but only for people who come. Making all at once would be too much.",
+        "Jobs wait too long in the queue. Posts then come later, but none is lost. An alarm rings before the oldest job reaches the minute, and more workers start.",
+        "A server can stop after storing a post, and before its job is in the queue. So post and job are saved together, and the job is sent later. Otherwise no follower sees the post.",
+        "The cache of posts is lost, and 700,000 reads a second go to the database. So the cache lies on many machines, and only a small part is lost at once.",
+        "Parts that only improve the feed may fail. Without photos, the text is still there. Without a special order, the newest comes first. Each such call has a time limit.",
+        "The server checks at each opening what this person may see. Hiding a post only in the app is not enough, because people can change what an app does.",
+        "At ten times the load, there are about 350,000 openings, 7,000 posts and 1.4 million entries a second. The feeds of ten times the people need 24 TB. Says what reaches its limit first.",
+        "Says how data is divided: feeds by reader, so one opening asks one place. Posts by id or by author, and follows by person. Each part has copies on other machines."
       ],
       "mistakes": [
-        "Drops posts when the queue is full, without telling anybody. Late is allowed by the brief, lost is not.",
-        "Repeats failed calls at once and without a limit, so a store that is slow for a moment is pushed down completely.",
-        "Speaks only of machines that die, not of machines that are slow. One slow part that is asked on each opening makes all feeds slow.",
-        "Answers ten times the load with \"it scales\" and does not name what is split and by what.",
-        "Forgets that some things are read far more than others: the posts of one author whom everybody reads lie on one machine, however many machines there are."
+        "Drops posts when the queue is full, and tells nobody. The brief allows late, but not lost.",
+        "Repeats failed calls at once and without a limit. A store that is slow for a moment then stops completely.",
+        "Speaks only of machines that stop, and not of slow ones. One slow part that is asked at each opening makes all feeds slow.",
+        "Answers ten times the load with \"it scales\", and does not say what is divided, and by what.",
+        "Sets no limit on how much one account can post or follow. A program can then fill very many feeds."
       ]
     },
     {
-      "question": "Which promise of your design did you pay the most for, and would you pay it again?",
+      "question": "Take the hardest weak place from stage 6, or two. Say why it is hard, with a number such as 500 ms. Write step by step what goes wrong. Compare at least two ways to repair it, and their costs. Choose one, and change your drawing. Enough: 1 or 2 places, 2 ways and 1 choice for each.",
       "covers": [
-        "Tells the main idea in two or three sentences: a post is stored once, its id goes to the followers in the background, and big accounts are added when a feed is opened. Or its own idea, just as short.",
-        "Names the main trade with both sides: many small writes and more memory, so that opening the feed is one short read. It is right here because the feed is opened 50 times as often as somebody posts.",
-        "Admits the price of a mix, if there is one: two ways to a feed must be built, tested and kept in step, and there is a limit for big accounts that somebody has to choose and look after.",
-        "Holds the design against the brief, line by line: 500 ms for the first page, a minute for a new post, 200 followed, millions of followers. For each, names the part that takes care of it.",
-        "Says what is still weak or was left out, for example an order by score, several regions or harmful posts, and which of these would come next and why.",
-        "Says what to measure first: the slowest 1 in 100 openings, and the time until all followers of somebody with 10 million can see a new post. These two show whether the main choice was right."
+        "Chooses a hard part, and shows it with numbers. For example: 140,000 entries or 7 million lists a second, or one post that has to reach 10 million people.",
+        "Compares at least two ways, each with its price, and then decides. A way without a price was not looked at closely.",
+        "Decides from this brief, and does not call one way the best in general. Here the feed is opened 50 times as often as a post is written.",
+        "Says when the other way would win. If people opened the feed once a day and posted 10 times, making it on opening would be about 10 times less work.",
+        "Divides the 500 ms over the steps of an opening. Steps that do not need each other run at the same time. Then the slowest one counts, and not the sum.",
+        "If it takes deleted posts: feeds may keep the id, because the post is marked as deleted and left out. But its copies in caches, and photos near the readers, go at once.",
+        "If both ways are mixed, shows where they meet. The ready feed and the newest posts of large accounts become one list when the feed is opened."
       ],
       "mistakes": [
-        "Walks through every box again. The listener has seen the drawing and wants the reasons.",
-        "Names a trade with only its good side, such as \"reading is fast\", and keeps quiet about the writes and the memory it costs.",
-        "Defends the design against each question instead of saying when another choice would be better.",
-        "Ends without a word on the big accounts, which the brief made the hardest part."
+        "Takes one way for all people, and does not see where it fails: millions of writes for one post, or 200 lists for each opening.",
+        "Says \"we put it into a cache\" for each problem, and not what is stored, under which key, and for how long.",
+        "Only adds workers for large accounts. The entries still have to be written, and all other posts wait behind them.",
+        "Spends the time on a special order of the posts, although the feed does not work yet for people with many followers.",
+        "Asks for the 200 lists one after the other. At 5 ms each, that alone takes a second."
+      ]
+    },
+    {
+      "question": "You need no questions here: sum up your design, as for an interviewer. Then name your main choice, and what you gave up for it. Check the numbers of the brief. Name what is still weak, and what you would measure first. Enough: 5 sentences, then 1 choice, 1 weak place, 1 measurement.",
+      "covers": [
+        "Tells the main idea in two or three sentences. For example: a post is stored once, its id goes to the followers later, and posts of large accounts are added at opening.",
+        "Names the main choice with both sides. For example: many small writes and more memory, so that opening is one short read. The feed is opened 50 times as often as somebody posts.",
+        "Names the price of a mix, if there is one. Two ways must be built and tested. Somebody has to choose from which size an account counts as large.",
+        "Checks the design against the brief: 500 ms for the first page, a minute for a new post, people with millions of followers. Names the part that takes care of each.",
+        "Says what is weak or left out, such as harmful posts, or several regions of the world. Says which comes next, and why.",
+        "Says what to measure first: the slowest 1 in 100 openings, and how long a post needs to reach all followers of a large account."
+      ],
+      "mistakes": [
+        "Walks through every box again. The listener has seen the drawing, and wants the reasons.",
+        "Names only the good side of a choice, such as \"reading is fast\", and not the writes and the memory it costs.",
+        "Defends the design against each question, and never says when another choice would be better.",
+        "Ends without a word about people with millions of followers, the hardest part of the brief."
       ]
     }
   ],
@@ -143,25 +179,26 @@
     {
       "title": "When the work is done: while writing or while reading",
       "covers": [
-        "Fan-out on write: a new post is put into the feed of each follower. Opening is then one read of a list that is ready. The cost: about 140,000 entries a second, and work for people who do not look at their feed.",
-        "Fan-out on read: the feed is put together when it is opened, from the newest posts of about 200 people. Posting is then one write. The cost: about 7 million lists a second, while somebody waits, and the slowest of the answers sets the time.",
-        "Decides for writing in advance for most people, from the numbers: 50 times fewer steps, done in the background with a minute of time, instead of within 500 ms. Reading can be right too, when follows and new posts are held in memory and many lists are asked for in one call.",
-        "Saves work for people who stay away: those who did not open the app for, say, 30 days get no entries, and their feed is made when they come back. The cost: their first opening is slower.",
-        "Feeds have a limit, for example the newest 500 entries. Few people scroll that far, and without a limit the memory would grow for ever. Who goes on gets older posts from the lists of the authors, which is slower.",
-        "Adding an entry twice must do no harm. Many queues deliver a job again when a worker dies, so the feed keeps each post id only once.",
-        "Cuts the job of one post into pieces of, for example, 1,000 followers. Many workers can share them, a piece that fails is done again alone, and small posts do not wait behind a big one.",
-        "Says what a new follow and an unfollow do. After a follow, the newest posts of that person are added to the feed. After an unfollow, the entries of that person are left out when the feed is read, or removed in the background."
+        "Filling in advance (fan-out on write): a new post goes into the feed of each follower. Opening is one quick read. The price: 140,000 entries a second, also for people who never look.",
+        "Making on opening (fan-out on read): the feed is put together from the newest posts of about 200 people. Posting is one write. The price: 7 million lists a second, while somebody waits.",
+        "Decides for filling in advance for most people: 50 times fewer steps, with a minute of time. Making on opening can be right too, if new posts and follows are in memory.",
+        "Saves work for people who stay away. Somebody who has not come for 30 days gets no entries. Their feed is made when they come back, so that first opening is slower.",
+        "Each feed has a limit, for example the newest 500 entries. Otherwise the memory grows for ever. Older posts then come from the lists of the authors, which is slower.",
+        "A queue can give out the same job twice, for example when a worker stops. So a feed keeps each post id only once, and a second try does no harm.",
+        "Cuts the job of a large post into pieces, for example of 1,000 followers. Many workers share them, a failed piece is done again alone, and small posts do not wait.",
+        "After a new follow, the newest posts of that person are added to the feed. After an unfollow, their entries are left out when the feed is read."
       ]
     },
     {
       "title": "People with millions of followers",
       "covers": [
-        "Shows the size: one post for 10 million followers is 10 million entries. To be done in a minute it needs about 170,000 a second, more than the 140,000 of the normal load, and several such people can post at the same time.",
-        "The mix: posts of such people are not put into the feeds. When a feed is opened, their newest posts are read from one short list for each big account and put in their place between the others. The cost: two ways in the code, and some more reads for each opening.",
-        "Sets the limit for a big account, for example at 100,000 followers, and says that it is to be tuned: lower means fewer writes and more reads on opening. What crosses the limit may be in a feed twice for a time, so merging keeps each post id once.",
-        "Sees that the work moves to one place: if each of 10 million followers opens the feed 10 times a day, the list of one such author is read about 1,200 times a second on average, and more right after a post. Copies on several cache servers, or in the memory of the feed servers for some seconds, spread this.",
-        "Knows the other way: put these posts into the feeds too, but first for those who are online now, and later or never for the rest. It keeps one way of reading. The cost: very many writes, and the minute has to be kept for all who are looking.",
-        "Keeps opening cheap also for somebody who follows many big accounts: their lists are asked for in one call and at the same time, and only the newest few of each are needed for the first page."
+        "Shows the size. One post for 10 million followers within a minute is about 170,000 entries a second, more than the usual 140,000. Several such people can post at once.",
+        "A mix: posts of such people are not put into the feeds. When a feed is opened, their newest posts are read from one short list each, and put in order.",
+        "Names the price of the mix: two ways in the code, and some more reads at each opening.",
+        "Chooses from which size an account is large, for example 100,000 followers. A lower limit means fewer writes and more reads. When an account becomes large, a post may come twice, so duplicates are removed.",
+        "The work moves to one place. If 10 million followers open their feed 10 times a day, one author's list is read about 1,200 times a second. Copies on several servers share this work.",
+        "Another way: put these posts into the feeds too, but first for people who are online now. The price: very many writes, and the minute must hold for all who are looking.",
+        "Somebody may follow many large accounts. Their lists are asked for at the same time, and only the newest few posts of each are needed for the first page."
       ]
     }
   ]

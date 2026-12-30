@@ -107,15 +107,20 @@ test("what was picked by hand stays, and all else takes the look", () => {
   assert.deepEqual(styled("drawn", box), {});
   assert.deepEqual(styled("drawn", { ...box, roughness: 0 }), { roughness: 1 });
   assert.deepEqual(styled("icon", { ...box, roughness: 1 }), { roughness: 0 });
+  // The lines that BOB draws. Of others only what is a look's changes: how thick they are was picked by hand.
+  assert.deepEqual(styled("drawn", { ...box, roughness: 0, strokeWidth: 1 }), { roughness: 2, strokeWidth: 2 });
+  assert.deepEqual(styled("icon", { ...box, roughness: 2, strokeWidth: 2 }), { roughness: 0, strokeWidth: 1 });
+  assert.deepEqual(styled("icon", { ...box, roughness: 1, strokeWidth: 2 }), { roughness: 0 });
+  assert.deepEqual(styled("icon", { ...box, roughness: 2, strokeWidth: 1 }), {});
   const words = { ...box, type: "text", roughness: 1, fontFamily: 5 };
   assert.deepEqual(styled("drawn", words), {});
   assert.deepEqual(styled("drawn", { ...words, fontFamily: 2 }), { fontFamily: 8, lineHeight: 1.25 });
 });
 
-test("the outline turns with the ink of the board", () => {
+test("the outline turns with the look of the board", () => {
   const all = piece("a", 0, 0, {}, DRAWN);
   const light = applied(all, tidy(all, { ...AROUND, look: "light", turned: true }), made);
-  assert.equal(by(light, "a-outline").strokeColor, "#1e1e1e");
+  assert.deepEqual([by(light, "a-outline").strokeColor, by(light, "a-caption").strokeColor], ["#c02f3c", "#1e1e1e"]);
   whole(light, { ...AROUND, look: "light" });
 });
 

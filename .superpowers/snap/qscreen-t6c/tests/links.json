@@ -1,0 +1,23 @@
+[
+  { "what": "a link to a piece", "answer": "Use [[p1|Links]] here.", "text": "Use [[p1|Links]] here.", "parts": ["p1"], "reads": "Use Links here." },
+  { "what": "links to a group, a shape and an arrow", "answer": "[[g1|the region]], [[b1|the job]], [[c1|the call]]", "text": "[[g1|the region]], [[b1|the job]], [[c1|the call]]", "parts": ["b1", "c1", "g1"], "reads": "the region, the job, the call" },
+  { "what": "an id that is not on the board", "answer": "[[p9|Kafka]] or [[p1|Links]]", "text": "Kafka or [[p1|Links]]", "parts": ["p1"], "reads": "Kafka or Links" },
+  { "what": "an id without words", "answer": "[[p1|]] and [[c2|]] and [[p9|]].", "text": "[[p1|Link service]] and [[c2|Cron job - Click counts]] and .", "parts": ["c2", "p1"], "reads": "Link service and Cron job - Click counts and ." },
+  { "what": "an id without a bar", "answer": "[[p1]] and [[p9]]", "text": "[[p1|Link service]] and p9", "parts": ["p1"], "reads": "Link service and p9" },
+  { "what": "words without an id", "answer": "[[Redis]] and [[Link service]]", "text": "Redis and Link service", "parts": [], "reads": "Redis and Link service" },
+  { "what": "a link in bold, in a heading and in an item", "answer": "## The [[p1|Links]]\n\n- **[[p2|Counts]]** too", "text": "## The [[p1|Links]]\n\n- **[[p2|Counts]]** too", "parts": ["p1", "p2"], "reads": "The Links\nCounts too" },
+  { "what": "a table", "answer": "| Part | Why |\n|-|-|\n| [[p1|Links]] | [[p2\\|Counts]] |\n| [[p9\\|Kafka]] | log |", "text": "| Part | Why |\n|-|-|\n| [[p1|Links]] | [[p2|Counts]] |\n| Kafka | log |", "parts": ["p1", "p2"], "reads": "Part | Why\nLinks | Counts\nKafka | log" },
+  { "what": "a bar in the words of a link in a table", "answer": "| Part | Why |\n|-|-|\n| [[p9|a|b]] | [[p1|c|d]] |\n| [[p9|a\\|b]] | log |", "text": "| Part | Why |\n|-|-|\n| a/b | [[p1|c|d]] |\n| a/b | log |", "parts": ["p1"], "reads": "Part | Why\na/b | c|d\na/b | log" },
+  { "what": "brackets that are no link", "answer": "if [[ -f x ]]; then a[b[0]] = [[1, 2], [3, 4]]", "text": "if [[ -f x ]]; then a[b[0]] = [[1, 2], [3, 4]]", "parts": [], "reads": "if [[ -f x ]]; then a[b[0]] = [[1, 2], [3, 4]]" },
+  { "what": "a bracket before a link", "answer": "[[[p1|Links]]", "text": "[[[p1|Links]]", "parts": ["p1"], "reads": "[Links" },
+  { "what": "a bracket after a backslash", "answer": "\\[[p1|Links]]", "text": "\\[[p1|Links]]", "parts": [], "reads": "[[p1|Links]]" },
+  { "what": "code in a line", "answer": "`[[p1|a]]` and ``b ` [[p9|b]]`` and [[p1|c]]", "text": "`[[p1|a]]` and ``b ` [[p9|b]]`` and [[p1|c]]", "parts": ["p1"], "reads": "[[p1|a]] and b ` [[p9|b]] and c" },
+  { "what": "code over two lines", "answer": "`a\n[[p9|b]]` c", "text": "`a\n[[p9|b]]` c", "parts": [], "reads": "a\n[[p9|b]] c" },
+  { "what": "a backtick that opens no code", "answer": "a ` b\n\n[[p9|c]] ` d", "text": "a ` b\n\nc ` d", "parts": [], "reads": "a ` b\nc ` d" },
+  { "what": "a backslash before two backticks", "answer": "\\`` [[p1|a]] ` [[p9|b]] `", "text": "\\`` [[p1|a]] ` b `", "parts": [], "reads": "`[[p1|a]] b `" },
+  { "what": "a block of code", "answer": "```js\n[[p9|a]]\n\n- [[p1|b]]\n```\n[[p9|c]]", "text": "```js\n[[p9|a]]\n\n- [[p1|b]]\n```\nc", "parts": [], "reads": "[[p9|a]]\n\n- [[p1|b]]\nc" },
+  { "what": "a link that never closes", "answer": "[[p1|Links are [[p2|Counts]]", "text": "Links are [[p2|Counts]]", "parts": ["p2"], "reads": "Links are Counts" },
+  { "what": "a link that closes on the next line is none", "answer": "[[p9|a\nb]] and [[p1|c\nd]]", "text": "[[p9|a\nb]] and [[p1|c\nd]]", "parts": [], "reads": "[[p9|a\nb]] and [[p1|c\nd]]" },
+  { "what": "an answer cut in the words of a link", "ended": "cut", "answer": "Use [[p1|Lin", "text": "Use Lin", "parts": [], "reads": "Use Lin" },
+  { "what": "an answer stopped in the id of a link", "ended": "stopped", "answer": "[[p1|Links]] or [[p", "text": "[[p1|Links]] or ", "parts": ["p1"], "reads": "Links or " }
+]

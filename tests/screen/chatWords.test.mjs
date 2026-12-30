@@ -33,8 +33,8 @@ test("a verdict is said in words, and so is a review that has none", () => {
   assert.deepEqual([true, false, null].map(verdictWords), ["Ready", "Not ready yet", "Claude did not say whether this stage is ready."]);
 });
 test("after each stage the next one is offered by its number and its name, and after the last none", () => {
-  assert.equal(nextWords(7), "Go to stage 8: Deep dives");
-  assert.deepEqual([1, 8].map(nextWords), ["Go to stage 2: Back of the envelope", "Go to stage 9: Any questions?"]);
+  assert.equal(nextWords(7), "Go to stage 8: Deep Dives");
+  assert.deepEqual([1, 8].map(nextWords), ["Go to stage 2: Back of The Envelope", "Go to stage 9: Any Questions?"]);
   assert.equal(nextWords(9), "");
 });
 test("what is ticked is counted once something is not", () => {
@@ -46,12 +46,12 @@ test("a change that hangs on a piece that is not ticked names that piece", () =>
   assert.equal(needsWords("Redis"), "Needs Redis.");
 });
 test("lines that came into the document are counted, with their stage", () => {
-  assert.equal(cameWords(1, 2), "1 line was added to stage 2: Back of the envelope");
-  assert.equal(cameWords(3, 6), "3 lines were added to stage 6: System design");
+  assert.equal(cameWords(1, 2), "1 line was added to stage 2: Back of The Envelope");
+  assert.equal(cameWords(3, 6), "3 lines were added to stage 6: System Design");
 });
 
 test("the subject over the box names the board and, in an attempt, the open stage", () => {
-  assert.equal(subjectWords("Ticket sales", 2), "Ticket sales, stage 2: Back of the envelope");
+  assert.equal(subjectWords("Ticket sales", 2), "Ticket sales, stage 2: Back of The Envelope");
   assert.equal(subjectWords("Ticket sales", null), "Ticket sales");
   assert.equal(subjectWords("", 2), "");
 });

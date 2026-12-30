@@ -2,8 +2,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { errorText } from "../api/tauri.ts";
 import { STAGES } from "../challenge/stages.ts";
+import { PUT, answerOf } from "./answer.ts";
 import { inTextField } from "../canvas/scene.ts";
 import { pairOf } from "../pieces/proposed.ts";
+import { isCovered } from "./escape.ts";
 import { LESSONS, drawnBy, goingIn, placeIn } from "./going.ts";
 import { WaysBar, type Chosen } from "./Hard.tsx";
 import { flowBy, hardsOf, sketchAt, type Lesson, type Sketch, type StepOf } from "./lesson.ts";
@@ -18,11 +20,12 @@ type Does = {
   back: "Boards" | "Back to my drawing";
   /** Starts an attempt at the question. */
   onStart?: () => Promise<void>;
-  /** Draws what shows on the learner's board. A text says why it can't. */
-  onCopy?: { copy: (sketch: Sketch) => void; not: string | null };
+  /** Puts the answer of a stage on the learner's board and in their document. `isThere`: it is there already. A text says why it can't. */
+  onPut?: { put: (stage: number, lesson: Lesson) => void; isThere: (stage: number, lesson: Lesson) => boolean; not: string | null };
 };
-/** `chapter` opens that one, from 1 on, and `guess` is what the learner said for it before. */
-type Props = Does & { id: string; chapter?: number; guess?: string };
+/** `chapter` opens that one, from 1 on, and `guess` is what the learner said for it before. `isSolving`: they want that stage solved. */
+type Opened = { chapter?: number; guess?: string; isSolving?: boolean };
+type Props = Does & Opened & { id: string };
 
 const FIRST: Chosen = { is: "way", at: 0 };
 const newIn = ({ grows: { add = [], join = [] } }: StepOf): ReadonlySet<string> => new Set([...add.map(({ key }) => key), ...join.map(pairOf)]);
@@ -56,18 +59,7 @@ function canMove(target: EventTarget | null): boolean {
 
 const WIDE = "(min-width: 1100px)";
 
-/** The page is light while a lesson shows, whatever the board under it is. */
-function useLightPage(): void {
-  useLayoutEffect(() => {
-    const { classList } = document.documentElement;
-    const was = classList.contains("light");
-    classList.add("light");
-    return () => void classList.toggle("light", was);
-  }, []);
-}
-
-export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart, onCopy }: Does & { lesson: Lesson; chapter?: number; guess?: string }): ReactNode {
-  useLightPage();
+export function LessonOf({ lesson, chapter: opened, guess, isSolving = false, onBack, back, onStart, onPut }: Does & Opened & { lesson: Lesson }): ReactNode {
   const going = useMemo(() => {
     const goes = goingIn(lesson.id);
     if (opened !== undefined) goes.go(opened - 1, 0);
@@ -119,12 +111,30 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
   }, [here]);
   // On the body: what listens for the drawing under the lesson lies further out.
   const turn = useRef(goBy);
+  /** "Begin again" as it was before its first press. */
+  const [asks, setAsks] = useState(0);
+  const escape = () => {
+    const isArmed = document.querySelector(".lesson > .bar .danger") !== null;
+    if (!isArmed && !inTextField(document.activeElement)) return onBack();
+    // What asks, or is written in, is left first.
+    if (isArmed) setAsks(asks + 1);
+    told.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+  };
+  const leave = useRef(escape);
   // Before the page shows, not after: a key pressed at the first sight of it would be lost.
   useLayoutEffect(() => {
     turn.current = goBy;
+    leave.current = escape;
   });
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || isCovered()) return;
+      if (e.key === "Escape" && !e.isComposing) {
+        e.preventDefault(); // or macOS leaves full screen
+        // One that is held closed something else, and has not meant the lesson.
+        if (!e.repeat) leave.current();
+        return;
+      }
       if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || inTextField(e.target) || canMove(e.target)) return;
       e.preventDefault();
       turn.current(e.key === "ArrowRight" ? 1 : -1);
@@ -136,6 +146,11 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
   // In a narrow window they stand above the words, and would push them down.
   const [areNeedsOpen, setAreNeedsOpen] = useState(() => matchMedia(WIDE).matches);
   const isEnd = at === all.length - 1;
+  const answer = useMemo(() => answerOf(lesson, chapter + 1), [lesson, chapter]);
+  const isAnswer = answer.sketch !== null || answer.lines.length > 0;
+  const isPut = onPut !== undefined && isAnswer && onPut.isThere(chapter + 1, lesson);
+  // What they came for. In every other chapter, and once it is there, the way goes on.
+  const isPutFirst = isSolving && opened === chapter + 1 && onPut?.not === null && isAnswer && !isPut;
   return (
     <main className="lesson">
       <header className="bar">
@@ -143,7 +158,7 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
           {back}
         </button>
         <h1 className="name">{lesson.title}</h1>
-        <ConfirmButton className="btn quiet push" confirm="Click again to forget all" onConfirm={() => going.again()}>
+        <ConfirmButton key={asks} className="btn quiet push" confirm="Click again to forget all" onConfirm={() => going.again()}>
           <span title="Forgets your place and your guesses in this lesson">Begin again</span>
         </ConfirmButton>
       </header>
@@ -158,10 +173,26 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
         <p className="opens-with">
           {STAGES[chapter]} <span className="soft">{parts.length > 1 && `${place + 1} of ${parts.length}`}</span>
         </p>
+        {onPut && isAnswer && (
+          <button
+            type="button"
+            className={isPutFirst ? "btn main" : "btn"}
+            disabled={onPut.not !== null}
+            title={
+              onPut.not ??
+              (isPut
+                ? `${answer.sketch ? "This drawing" : "This answer"} is on your board already. Press to go to it.`
+                : `Adds the answer to stage ${chapter + 1} to your document, and ${answer.sketch ? "what is new in its drawing" : "a note"} to your canvas. Nothing of yours changes.`)
+            }
+            onClick={(e) => e.detail <= 1 && onPut.put(chapter + 1, lesson)}
+          >
+            {isPut ? "On your board" : PUT}
+          </button>
+        )}
         <button type="button" className="btn" disabled={at === 0} onClick={() => goBy(-1)}>
           Before
         </button>
-        <button type="button" className="btn main" disabled={isEnd} onClick={() => goBy(1)}>
+        <button type="button" className={isPutFirst ? "btn" : "btn main"} disabled={isEnd} onClick={() => goBy(1)}>
           Next
         </button>
       </div>
@@ -193,7 +224,7 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
           )}
         </div>
         {shown && (
-          <div className="shown">
+          <div className="shown on-light">
             {hard && <WaysBar hard={hard} chosen={chosen} onChoose={(next) => pick({ chosen: next })} />}
             <Picture sketch={shown.sketch} marks={{ ...shown.marks, onLater: tellLater }} />
             <div className="under">
@@ -203,12 +234,6 @@ export function LessonOf({ lesson, chapter: opened, guess, onBack, back, onStart
                   Back to our drawing
                 </button>
               )}
-              {onCopy && (part.is === "step" || (hard && chosen.is === "after")) && !asked && (
-                <button type="button" className="btn" disabled={onCopy.not !== null} title={onCopy.not ?? undefined} onClick={() => onCopy.copy(shown.sketch)}>
-                  Start from this drawing
-                </button>
-              )}
-              {onCopy?.not && part.is === "step" && <small className="soft">{onCopy.not}</small>}
             </div>
           </div>
         )}

@@ -11,6 +11,7 @@ import { ChatPanel } from "../chat/ChatPanel.tsx";
 import type { Chat } from "../chat/asking.ts";
 import { useAsking } from "../chat/useAsking.ts";
 import { createChats, type ChatsPorts } from "../chat/chats.ts";
+import { createLighting } from "../chat/lighting.ts";
 import { claude } from "../claude/status.ts";
 import { Settings as SettingsWindow } from "../settings/Settings.tsx";
 import { openSettings, settings, settingsWindow } from "../settings/store.ts";
@@ -23,15 +24,19 @@ type Check = Parameters<Scenario>[0]["check"];
 /** These two are shared with ask.ts: the page keeps the settings that it has read, for the scenarios that come after too. */
 export const READY: ClaudeStatus = { program: "/bench/claude-code", sign_in: { is: "plan", plan: "max" }, credits: false, requests_today: 0, recorded: false };
 export const CHOSEN: Settings = {
-  model: "sonnet",
+  model: "opus",
   effort: "medium",
   language: "en",
   tone: "normal",
+  theme: "dark",
+  board: "light",
   credits_noted: true,
-  models: [{ id: "sonnet", name: "Sonnet" }],
+  models: [{ id: "opus", name: "Opus" }],
   efforts: [{ id: "medium", name: "Standard" }],
   languages: [],
   tones: [],
+  themes: [],
+  boards: [],
 };
 const message = (id: string, role: ChatMessage["role"], text: string, more: Partial<ChatMessage> = {}): ChatMessage => ({ id, role, text, parts: {}, ended: "whole", stage: null, aim: "ask", ready: null, odd: false, proposal: null, state: null, created_at: 0, ...more });
 
@@ -52,8 +57,9 @@ type PanelProps = { title?: string; stage?: number; chat: Chat; bob: Bob | null;
 function Panel({ chat, bob, title = "Ticket sales", stage, ...more }: PanelProps) {
   const asker = useAsking(chat, bob, null);
   // The panel reads no more of an attempt than which stage is open.
-  const [attempt] = useState(() => (stage ? ({ watch: () => () => {}, get: () => ({ attempt: { stage } }) } as unknown as OpenAttempt) : null));
-  return createElement(ChatPanel, { chat, asker, bob, title, attempt, onOpen: () => {}, onWrite: null, guess: null, toBoard: (_, then) => then(), ...more });
+  const [attempt] = useState(() => (stage ? ({ watch: () => () => {}, get: () => ({ attempt: { stage, answers: [] } }) } as unknown as OpenAttempt) : null));
+  const [lighting] = useState(() => createLighting(chat));
+  return createElement(ChatPanel, { chat, asker, lighting, onExplain: () => {}, bob, title, attempt, onOpen: () => {}, onWrite: null, onJoin: () => {}, onTeach: () => {}, guess: null, goTo: null, toBoard: (_, then) => then(), ...more });
 }
 
 /** The panel at the right of the canvas, and what a hand does in it. */
@@ -259,6 +265,7 @@ const talk: Scenario = async ({ open, check }) => {
     first.answer({
       messages: [message("m3", "learner", "What is missing?"), message("m4", "claude", `[[${links.id}|Links]] is alone`, { ended: "stopped", parts: { [links.id]: links.element } })],
       left_out: 0,
+      taught: false,
     });
     await wait(100);
     check(`what came is in the log: "${c.read().at(-1)}"`, c.read().length === 4 && c.read().at(-1)!.endsWith("Links is aloneStopped"));
@@ -274,7 +281,7 @@ const talk: Scenario = async ({ open, check }) => {
     send.click();
     await wait(200);
     check(`Send takes the last words along too: ${asked[1]?.question.design.drawn.map(({ label }) => label).join()}`, isKept && asked[1]?.question.design.drawn.some(({ label }) => label === "Second word") === true);
-    asked[1]?.answer({ messages: [], left_out: 0 });
+    asked[1]?.answer({ messages: [], left_out: 0, taught: false });
     await wait(60);
     check(`stopped before a word came, the question is in the box again: "${box()?.value}"`, box()?.value === "And now?");
     check("the pieces are where they were", the(b, "q-body").x === was);
@@ -308,13 +315,13 @@ const typedOn: Scenario = async ({ open, check }) => {
     c.hear({ request_id: first.question.request_id, text, again: false });
     await wait(60);
     c.host.querySelector<HTMLElement>('[aria-live="off"] .part-name')!.focus();
-    first.answer({ messages: [message("m3", "learner", "What is alone?"), message("m4", "claude", text, { parts: { [links.id]: links.element } })], left_out: 0 });
+    first.answer({ messages: [message("m3", "learner", "What is alone?"), message("m4", "claude", text, { parts: { [links.id]: links.element } })], left_out: 0, taught: false });
     await wait(60);
     await isUnharmed(b, check, "the answer ends with the focus on a name in it", c.box());
 
     const second = await ask("And then?");
     c.button("Stop")!.focus();
-    second.answer({ messages: [message("m5", "learner", "And then?"), message("m6", "claude", "Nothing.")], left_out: 0 });
+    second.answer({ messages: [message("m5", "learner", "And then?"), message("m6", "claude", "Nothing.")], left_out: 0, taught: false });
     await wait(60);
     await isUnharmed(b, check, "it ends with the focus on Stop", c.box());
 
@@ -743,7 +750,7 @@ const goesOn: Scenario = async ({ open, check }) => {
     check("the next word takes it away", said().textContent!.endsWith("And then") && line() === undefined);
     await wait(1700);
     check("it comes back when that was not all", line() !== undefined);
-    answer({ messages: [message("m3", "learner", "Change something."), message("m4", "claude", "Words.")], left_out: 0 });
+    answer({ messages: [message("m3", "learner", "Change something."), message("m4", "claude", "Words.")], left_out: 0, taught: false });
     await wait(60);
     check("and goes with the end", c.read().length === 4 && line() === undefined);
   } finally {
@@ -764,7 +771,7 @@ const offered: Scenario = async ({ open, check }) => {
   const offer = (id: string, edits: Edit[], more: Partial<ChatMessage> = {}, dropped = 0) => message(id, "claude", `Answer ${id}.`, { parts: PARTS, proposal: { edits: edits.map((edit) => ({ ...edit, why: "" })), dropped }, state: "open", ...more });
 
   /** What the card says of these changes once they are applied, until a new start. */
-  const APPLIED = "Claude proposed 5 changes. / Add Hot links (Redis) / Connect Service to Hot links: looks up / Later: nobody waits for the answer. / Rename Links to Link store / Applied";
+  const APPLIED = "Claude proposed 5 changes. / Add Hot links (Redis) / Connect Service to Hot links: looks up / Later: nobody waits for the answer. / Rename Links to Link store / Applied / Explain";
 
   const marks = () => [...document.querySelectorAll<HTMLElement>(".layer > .step-mark")].filter((mark) => !mark.hidden);
   /** The card of the answer that says so, its text, and its buttons. */
@@ -773,6 +780,8 @@ const offered: Scenario = async ({ open, check }) => {
   const buttons = (id: string) => [...(card(id)?.querySelectorAll("button") ?? [])];
   const buttonOf = (id: string, words: string) => buttons(id).find((each) => each.textContent === words)!;
   const names = (id: string) => buttons(id).map((each) => each.textContent).join();
+  /** The words of a line of it, which lead to its mark. */
+  const lineOf = (id: string, words: string) => [...(card(id)?.querySelectorAll<HTMLElement>(".goes") ?? [])].find((each) => each.innerText.includes(words))!;
   const settles = () => c.log.filter((name) => name === "settle_proposal").length;
   /** Whether there is something to undo, and something to redo. */
   const history = () => (["undo", "redo"] as const).map((which) => (document.querySelector<HTMLButtonElement>(`[data-testid="button-${which}"]`)!.disabled ? "nothing" : "something")).join();
@@ -783,7 +792,7 @@ const offered: Scenario = async ({ open, check }) => {
     await c.strike("Enter");
     await wait(120);
     const isDark = marks().length === 0;
-    c.asked.at(-1)!.answer({ messages: [message(`q${c.asked.length}`, "learner", text), ...reply], left_out: 0 });
+    c.asked.at(-1)!.answer({ messages: [message(`q${c.asked.length}`, "learner", text), ...reply], left_out: 0, taught: false });
     await wait(100);
     return isDark;
   };
@@ -794,9 +803,9 @@ const offered: Scenario = async ({ open, check }) => {
   /** The mouse goes down there, the first or the second time of a double click. False when that is not to move the focus, nor to choose words. */
   const isPress = (on: Element, detail: number) => on.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true, view: window, buttons: 1, detail }));
   /** Whether all marks lie in the canvas beside the chat, with their signs and tags. */
-  const isInView = () => {
+  const isInView = (these = marks()) => {
     const work = document.querySelector(".workspace")!.getBoundingClientRect();
-    return marks().length > 0 && marks().flatMap((mark) => [mark, ...mark.querySelectorAll(".sign, .says")]).every((each) => {
+    return these.length > 0 && these.flatMap((mark) => [mark, ...mark.querySelectorAll(".sign, .says")]).every((each) => {
       const { left, top, right, bottom } = each.getBoundingClientRect();
       return left >= work.left && right <= work.right && top >= work.top && bottom <= work.bottom;
     });
@@ -818,24 +827,34 @@ const offered: Scenario = async ({ open, check }) => {
     await c.show(chat);
     await b.hand.quiet(200);
     const was = drawing();
-    check(`after a new start nothing is marked: ${marks().length} marks, "${reads("m5")}"`, marks().length === 0 && names("m5") === "Show on the board,Discard");
+    check(`after a new start the newest that can be applied is marked: ${marks().length} marks, ${names("m5")}, ${names("m2")}`, marks().length === 3 && names("m5") === "Explain,Apply,Discard" && names("m2") === "Show these changes,Discard");
     check(`what was settled stays so, without buttons: "${reads("m3")}", "${reads("m4")}"`, reads("m3") === "Claude proposed 3 changes. / Applied" && reads("m4") === "Claude proposed 3 changes. / Discarded" && buttons("m3").length + buttons("m4").length === 0);
     check(`where BOB could read no change there is nothing to press: "${reads("m6")}"`, reads("m6") === "Claude proposed 2 changes. / BOB could not use them." && buttons("m6").length === 0);
 
-    // An older one, far from what shows.
+    // Far from what shows.
     await b.hand.push(c.box()!);
     b.editor.updateScene({ appState: { scrollX: -3000, scrollY: 900 } });
     await b.hand.quiet();
     const [saved, had] = [b.changes(), history()];
-    await b.hand.push(buttonOf("m5", "Show on the board"));
+    const [added, , renamed] = [".step-mark.add", ".step-mark.connect", ".step-mark.change"].map((each) => [document.querySelector<HTMLElement>(each)!]);
+    await b.hand.push(lineOf("m5", "Rename Links"));
     await b.hand.quiet();
-    check(`"Show on the board" marks it and goes there: ${marks().length} marks`, marks().length === 3 && isInView());
-    check(`its changes are listed: "${reads("m5")}"`, reads("m5") === "Claude proposed 3 changes. / Add Hot links (Redis) / Connect Service to Hot links: looks up / Later: nobody waits for the answer. / Rename Links to Link store / Show on the board / Apply / Discard");
+    check(`a press on a line goes to its mark, and ticks nothing: ${names("m5")}`, isInView(renamed) && reads("m5").includes("Rename Links") && !reads("m5").includes("ticked"));
+    b.editor.updateScene({ appState: { scrollX: -3000, scrollY: 900 } });
+    await b.hand.quiet();
+    lineOf("m5", "Add Hot links").closest("li")!.querySelector("input")!.focus();
+    await c.strike("Enter");
+    await b.hand.quiet();
+    check(`and so does Return on its tick: ${focused()}`, isInView(added) && !reads("m5").includes("ticked"));
+    await b.hand.push(c.box()!);
+    check(`its changes are listed: "${reads("m5")}"`, reads("m5") === "Claude proposed 3 changes. / Add Hot links (Redis) / Connect Service to Hot links: looks up / Later: nobody waits for the answer. / Rename Links to Link store / Explain / Apply / Discard");
     check(`the focus has stayed in the box: ${focused()}`, document.activeElement === c.box());
     check("and the drawing is as it was", drawing() === was && b.changes() === saved && history() === had);
-    await b.hand.push(buttonOf("m2", "Show on the board"));
+    b.editor.updateScene({ appState: { scrollX: -3000, scrollY: 900 } });
     await b.hand.quiet();
-    check(`one shows at a time: ${marks().length} mark, ${names("m5")}`, marks().length === 1 && names("m5") === "Show on the board,Discard" && names("m2") === "Show on the board,Apply,Discard");
+    await b.hand.push(buttonOf("m2", "Show these changes"));
+    await b.hand.quiet();
+    check(`an older one is marked in its place, and gone to: ${marks().length} mark, ${names("m5")}, ${names("m2")}`, marks().length === 1 && isInView() && names("m5") === "Explain,Show these changes,Discard" && names("m2") === "Apply,Discard");
     await b.hand.push(buttonOf("m5", "Discard"));
     await wait(60);
     check(`one that does not show can be discarded: "${reads("m5")}", ${marks().length} mark`, reads("m5") === "Claude proposed 3 changes. / Discarded" && marks().length === 1 && settles() === 1);
@@ -852,7 +871,7 @@ const offered: Scenario = async ({ open, check }) => {
     const more: Edit[] = [...links, { do: "remove", of: "p7" }];
     const isDark = await asks("Make it faster.", [offer("m8", more, {}, 1)]);
     check(`nothing is marked while the answer comes, and its changes are when it is there: ${marks().length} marks`, isDark && marks().length === 3);
-    check(`what is left out is told with its reason: "${reads("m8")}"`, reads("m8").startsWith("Claude proposed 5 changes. / Add Hot links") && reads("m8").includes("Link store / 1 change is left out: BOB could not use it. / 1 change is left out: what it names is gone or locked, it is there already, or it does not go with another change. / Show on the board"));
+    check(`what is left out is told with its reason: "${reads("m8")}"`, reads("m8").startsWith("Claude proposed 5 changes. / Add Hot links") && reads("m8").includes("Link store / 1 change is left out: BOB could not use it. / 1 change is left out: what it names is gone or locked, it is there already, or it does not go with another change. / Explain / Apply"));
     const view = c.host.querySelector<HTMLElement>(".talk")!;
     check(`the end of the card is in view: ${Math.round(view.scrollHeight - view.scrollTop - view.clientHeight)} px are left below`, view.scrollHeight - view.scrollTop - view.clientHeight < 2);
 
@@ -867,7 +886,7 @@ const offered: Scenario = async ({ open, check }) => {
     await wait(60);
     check(`and fits again after an undo: ${marks().length} marks`, marks().length === 3 && reads("m8").includes("Link store"));
 
-    // The canvas makes way for another one, and the panel for Earlier versions.
+    // The canvas makes way for another one, and the panel is hidden.
     await c.show(chat, { isBusy: true });
     await b.hand.push(buttonOf("m8", "Apply"));
     await c.strike("Enter");
@@ -877,7 +896,7 @@ const offered: Scenario = async ({ open, check }) => {
     await c.show(chat, { bob: null });
     check(`without a canvas there is nothing to apply it to: ${names("m8")}`, marks().length === 0 && buttonOf("m8", "Apply").getAttribute("aria-disabled") === "true");
     buttonOf("m8", "Apply").click();
-    buttonOf("m8", "Show on the board").click();
+    buttonOf("m8", "Explain").click();
     b = await open(b.snapshot().scene);
     await c.show(chat, { bob: b.bob });
     check(`a new canvas has the marks again: ${marks().length}`, marks().length === 3 && buttonOf("m8", "Apply").getAttribute("aria-disabled") !== "true");
@@ -906,7 +925,7 @@ const offered: Scenario = async ({ open, check }) => {
     await b.hand.push(buttonOf("m8", "Apply"));
     await wait(60);
     b.bob.apply = apply;
-    check(`one that could not be applied stays as it is: ${names("m8")}, ${marks().length} marks, ${focused()}`, names("m8") === "Show on the board,Apply,Discard" && marks().length === 3 && settles() === 2 && document.activeElement === c.box());
+    check(`one that could not be applied stays as it is: ${names("m8")}, ${marks().length} marks, ${focused()}`, names("m8") === "Explain,Apply,Discard" && marks().length === 3 && settles() === 2 && document.activeElement === c.box());
 
     // Applied, with a text on the board that is not finished yet, by a press that nothing waits for.
     await b.hand.click([200, 420]);
@@ -918,7 +937,7 @@ const offered: Scenario = async ({ open, check }) => {
     await b.hand.quiet();
     const isWritten = () => live(b).some((e) => e.type === "text" && e.text === "Half a word");
     check(`Apply does what is marked: ${live(b).length - before} new elements, "${b.bob.about().join()}"`, live(b).some((e) => e.type === "text" && e.text === "Hot links") && live(b).some((e) => e.text === "Link store") && isWritten() && marks().length === 0 && b.wrong().length === 0);
-    check(`the card says what was applied, and has no buttons: "${reads("m8")}"`, reads("m8") === APPLIED && buttons("m8").length === 0 && settles() === 3);
+    check(`the card says what was applied, and can still be explained: "${reads("m8")}"`, reads("m8") === APPLIED && names("m8") === "Explain" && settles() === 3);
     check(`the focus is in the box: ${focused()}`, document.activeElement === c.box());
     // The buttons are gone, and the second press of a double click on one lies on what was behind it.
     const [behind, answer] = [c.host.querySelector<HTMLElement>(".talk")!, c.host.querySelector<HTMLElement>(".answer")!];
@@ -994,7 +1013,7 @@ const offered: Scenario = async ({ open, check }) => {
     const whole = names("m11");
     await b.hand.key("Delete");
     await wait(60);
-    check(`where nothing fits there is nothing to press: ${whole}, then "${reads("m11")}"`, whole === "Show on the board,Apply,Discard" && reads("m11") === "Claude proposed 1 change. / It does not fit this board: what it names is gone or locked, it is there already, or it does not go with another change." && buttons("m11").length === 0);
+    check(`where nothing fits it can only be discarded: ${whole}, then "${reads("m11")}"`, whole === "Explain,Apply,Discard" && reads("m11") === "Claude proposed 1 change. / This no longer fits your drawing. / Discard" && names("m11") === "Discard");
     await b.hand.undo();
     await wait(60);
     check(`and the buttons are back when it does: ${names("m11")}`, names("m11") === whole);
@@ -1015,9 +1034,7 @@ const offered: Scenario = async ({ open, check }) => {
     // The next question.
     await asks("And now?", [offer("m12", links)]);
     const isDarkAgain = await asks("Something else.", [message("m14", "claude", "Nothing.")]);
-    check(`a new question takes the marks away and discards nothing: ${marks().length} marks, ${names("m12")}`, isDarkAgain && marks().length === 0 && names("m12") === "Show on the board,Discard");
-    await b.hand.push(buttonOf("m12", "Show on the board"));
-    await b.hand.quiet();
+    check(`a new question takes no marks away, and its answer in words neither: ${marks().length} marks, ${names("m12")}`, !isDarkAgain && marks().length === 3 && names("m12") === "Explain,Apply,Discard");
     const shows = marks().map((mark) => mark.className).join();
     await chat.clear();
     await wait(60);
@@ -1100,7 +1117,7 @@ const oneWay: Scenario = async ({ open, check }) => {
       await c.show(chat, { title: long, stage });
       const line = c.host.querySelector<HTMLElement>(".asking .subject")!;
       const [name, at] = [...line.children] as HTMLElement[];
-      const whole = stage ? `${long}, stage 7: Failures, security, growth and resilience` : long;
+      const whole = stage ? `${long}, stage 7: Enhancements` : long;
       check(`the whole subject is in its tooltip${stage ? ", with the stage" : ""}: ${line.title.length}`, line.title === whole && line.textContent === whole);
       const height = name ? name.getBoundingClientRect().height : 0;
       check(`a long name is cut to one line with "...": ${height}px, ${name?.scrollWidth} in ${name?.clientWidth}`, !!name && height < 24 && name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === "ellipsis");

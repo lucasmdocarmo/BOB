@@ -5,6 +5,7 @@ import { isOnlyDrawings } from "../pieces/keys.ts";
 import type { Snapshot } from "../saving/saver.ts";
 import { isHeld } from "../lesson/keys.ts";
 import { bobFor, type Bob } from "./bob.ts";
+import { ColourItems } from "./ColourKey.tsx";
 import { Excalidraw, MainMenu, fingerprint, opened, snapshotOf, type Editor, type Report } from "./editor.ts";
 import { forDrawing, inTextField, onControl, onQuestion } from "./scene.ts";
 
@@ -14,18 +15,16 @@ export type Working = { editor: Editor; bob: Bob };
 type Props = {
   scene: string; // "" for a board never drawn on
   files: BoardFile[];
-  viewOnly?: boolean; // for earlier versions
   onChange?: () => void; // a real change, not a scroll or a selection
-  onReady?: (snapshot: () => Snapshot) => void; // neither this, onChange nor onWorking is called with `viewOnly`
+  onReady?: (snapshot: () => Snapshot) => void;
   onWorking?: (working: Working | null) => void; // for what lies over the canvas; null when the editor goes
   children?: ReactNode; // what lies over the canvas: a piece dropped on it lands on the board
 };
 
-export default function Canvas({ scene, files, viewOnly = false, onChange, onReady, onWorking, children }: Props) {
+export default function Canvas({ scene, files, onChange, onReady, onWorking, children }: Props) {
   // Read here, while React draws, so that a scene that cannot be read reaches the guard around the canvas. Excalidraw
   // reads it again later, where nothing catches an error, and the screen would say "Loading scene..." for ever.
   const [initialData] = useState(() => opened(scene, files));
-  // Null for an earlier version, which is only looked at.
   const working = useRef<Working | null>(null);
   // The one that `onWorking` was told of. Excalidraw gives its editor while React draws, too early to tell anyone; its
   // first report is the first moment to do so.
@@ -45,11 +44,11 @@ export default function Canvas({ scene, files, viewOnly = false, onChange, onRea
   const closed = useRef(false);
   useLayoutEffect(() => {
     closed.current = false;
-    if (!viewOnly) onReady?.(() => (last.current ? snapshotOf(working.current?.bob.atRest(last.current) ?? last.current) : { scene, files }));
+    onReady?.(() => (last.current ? snapshotOf(working.current?.bob.atRest(last.current) ?? last.current) : { scene, files }));
     return () => {
       closed.current = true;
       told.current = null;
-      if (!viewOnly) onWorking?.(null);
+      onWorking?.(null);
     };
   }, []);
 
@@ -170,7 +169,7 @@ export default function Canvas({ scene, files, viewOnly = false, onChange, onRea
 
   return (
     <div
-      className={viewOnly ? "canvas view-only" : "canvas"}
+      className="canvas"
       // Excalidraw tells of a press without its keys.
       onPointerDownCapture={(e) => {
         shift.current = e.shiftKey;
@@ -184,13 +183,12 @@ export default function Canvas({ scene, files, viewOnly = false, onChange, onRea
       <Excalidraw
         initialData={initialData}
         excalidrawAPI={(editor) => {
-          if (!viewOnly) working.current = { editor, bob: bobFor(editor) };
+          working.current = { editor, bob: bobFor(editor) };
         }}
-        viewModeEnabled={viewOnly}
         // Excalidraw pastes only while the keyboard's focus is inside it, and nothing else puts it there when a board
-        // opens. An earlier version leaves the focus on the list it was chosen from. Whoever writes beside a drawing that comes late
-        // writes on.
-        autoFocus={!viewOnly && !inTextField(document.activeElement)}
+        // opens. Whoever writes beside a drawing that comes late writes on. And whoever pressed a button for this drawing with
+        // a key is still on BOB's buttons: there Delete erases nothing.
+        autoFocus={!inTextField(document.activeElement) && !document.activeElement?.closest(".bar, .foot")}
         onChange={(...report) => {
           const at = working.current;
           if (!at || closed.current) return;
@@ -222,9 +220,10 @@ export default function Canvas({ scene, files, viewOnly = false, onChange, onRea
         onLinkOpen={(_element, event) => event.preventDefault()}
         UIOptions={{ canvasActions: { loadScene: false, saveToActiveFile: false, export: false, saveAsImage: false, toggleTheme: null } }}
       >
-        {/* In place of Excalidraw's own menu, whose items lead to its websites. An earlier version is only looked at. */}
+        {/* In place of Excalidraw's own menu, whose items lead to its websites. */}
         <MainMenu>
-          {!viewOnly && <MainMenu.Item onSelect={() => working.current?.bob.eraseEverything()}>Erase everything</MainMenu.Item>}
+          <ColourItems />
+          <MainMenu.Item onSelect={() => working.current?.bob.eraseEverything()}>Erase everything</MainMenu.Item>
         </MainMenu>
       </Excalidraw>
       {children}

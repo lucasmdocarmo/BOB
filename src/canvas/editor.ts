@@ -32,7 +32,7 @@ export type Report = Parameters<NonNullable<ExcalidrawProps["onChange"]>>;
 export type { PointerDownState } from "@excalidraw/excalidraw/types";
 
 /** Excalidraw does not save these with a board, so every board opens with them, and with the ink and the lines of its look. Words are written as on the pieces, in Excalidraw's "Small". */
-const PEN = { currentItemStrokeWidth: 1, currentItemArrowType: "elbow", currentItemFontSize: 16 } as const;
+const PEN = { currentItemArrowType: "elbow", currentItemFontSize: 16 } as const;
 
 /** The files of the icons that show on these elements, but for those that are `known`. */
 export function iconFiles(elements: readonly El[], known: ReadonlySet<string>): BinaryFileData[] {
@@ -53,14 +53,14 @@ export function opened(scene: string, files: BoardFile[]): ExcalidrawInitialData
   // Excalidraw checks and mends what it is given; the types it wants are its own.
   const { elements: restored, appState } = restore({ elements: stored.elements, appState: stored.appState ?? null } as never, null, null);
   // Boards were stored with arrows that nobody can see. Here there is no undo yet that could want one back.
-  // And with the icons of the packs that were there then. On an earlier version no rule puts them right.
+  // And with the icons of the packs that were there then. Put right here, it is no change of the board.
   const elements = withIcons(restored.filter((e) => !leadsNowhere(e)), iconOf);
-  const { roughness, fontFamily } = STYLES[styleOf(elements as readonly El[], "drawn")];
+  const { roughness, strokeWidth, fontFamily } = STYLES[styleOf(elements as readonly El[], "drawn")];
   const pictures = Object.fromEntries(files.map((f) => [f.file_id, { id: f.file_id, mimeType: f.mime, dataURL: f.data_url, created: Date.now() }]));
   const icons = Object.fromEntries(iconFiles(elements, new Set(Object.keys(pictures))).map((f) => [f.id, f]));
   return {
     elements,
-    appState: { ...appState, ...PEN, currentItemRoughness: roughness, currentItemFontFamily: fontFamily, currentItemStrokeColor: LOOKS[lookOf(appState.viewBackgroundColor)].ink },
+    appState: { ...appState, ...PEN, currentItemRoughness: roughness, currentItemStrokeWidth: strokeWidth, currentItemFontFamily: fontFamily, currentItemStrokeColor: LOOKS[lookOf(appState.viewBackgroundColor)].ink },
     files: { ...pictures, ...icons } as BinaryFiles,
     scrollToContent: true,
   };

@@ -11,9 +11,11 @@
 .line { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .body { position: relative; flex: 1; min-height: 0; display: flex; }
 /* Everything in it stays below the question, which stands over it. */
-.work { position: relative; flex: 1; display: grid; isolation: isolate; background: var(--canvas); }
+.work { position: relative; flex: 1; display: grid; isolation: isolate; background: var(--bg); }
+/* Its ground is that of the board as soon as BOB knows which it has: no white flash before a dark one, nor a dark flash before a white one. */
+.work:is(.on-dark, .on-light) { background: var(--canvas); }
 .work > .notice { place-self: start; }
-/* Excalidraw fills its parent, which therefore needs a size of its own. Its layers stay below the strip. */
+/* Excalidraw fills its parent, which therefore needs a size of its own. Its layers stay below what stands over it. */
 .canvas { position: absolute; inset: 0; isolation: isolate; }
 
 /* In place of a board that cannot be loaded or shown. */
@@ -41,52 +43,34 @@
 .HelpDialog__header,
 .publish-library,
 [data-testid="lib-dropdown--remove"] { display: none !important; }
-/* An earlier version is only looked at: its menu would be empty. */
-.canvas.view-only .main-menu-trigger { display: none !important; }
 
 /* Excalidraw's own controls, dark like the board. Its light theme draws them as white boxes, and its dark theme
    inverts the drawing too, so the theme stays light and these are the colours it reads for its controls. */
-:root:not(.light) .canvas .excalidraw.excalidraw,
-:root:not(.light) .excalidraw.excalidraw-modal-container {
+.work.on-dark .canvas .excalidraw.excalidraw,
+:root:has(.work.on-dark) .excalidraw.excalidraw-modal-container {
   --island-bg-color: #1f1f22; --default-bg-color: #1f1f22; --color-surface-lowest: #1f1f22; --color-surface-low: #1f1f22; --color-surface-mid: #26262a; --color-surface-high: #2e2e33;
-  --color-on-surface: #ecebe6; --text-primary-color: #ecebe6; --icon-fill-color: #d6d5cf; --keybinding-color: #85847e;
+  --color-on-surface: #ecebe6; --text-primary-color: #ecebe6; --icon-fill-color: #d6d5cf; --keybinding-color: #908f89;
   --popup-text-color: #ecebe6; --popup-bg-color: #1f1f22; --popup-secondary-bg-color: #26262a; --popup-text-inverted-color: #1f1f22;
   --input-bg-color: #161618; --input-border-color: #3a3a40; --input-hover-bg-color: #26262a; --input-label-color: #ecebe6;
   --default-border-color: #37373d; --sidebar-border-color: #37373d; --dialog-border-color: #37373d;
   --button-gray-1: #2e2e33; --button-gray-2: #37373d; --button-gray-3: #44444b; --button-hover-bg: #2e2e33; --button-active-bg: #3a3a40; --button-active-border: #5a5a62;
   --color-primary: #ecebe6; --color-primary-darker: #fff; --color-primary-darkest: #fff; --color-primary-hover: #fff; --color-primary-light: #3a3a40; --color-primary-light-darker: #44444b;
   --color-surface-primary-container: #3a3a40; --color-on-primary-container: #fff; --color-brand-hover: #fff; --color-brand-active: #fff;
-  --color-gray-10: #26262a; --color-gray-20: #2e2e33; --color-gray-30: #44444b; --color-gray-40: #85847e; --color-gray-50: #9b9a94; --color-gray-60: #a9a8a2;
+  --color-gray-10: #26262a; --color-gray-20: #2e2e33; --color-gray-30: #44444b; --color-gray-40: #908f89; --color-gray-50: #9b9a94; --color-gray-60: #a9a8a2;
   --color-gray-70: #c4c3bd; --color-gray-80: #d6d5cf; --color-gray-85: #ecebe6; --color-gray-90: #f4f3ee; --color-gray-100: #fff;
   --color-muted: #37373d; --color-muted-darker: #a9a8a2; --color-muted-darkest: #ecebe6; --color-muted-background: #37373d; --color-disabled: #5a5a62;
   --color-border-outline: #5a5a62; --color-border-outline-variant: #37373d; --color-slider-track: #44444b; --scrollbar-thumb: #44444b;
   --shadow-island: 0 0 0 1px #37373d, 0 6px 18px #0007;
 }
-/* On a light board Excalidraw's own light controls are right. Only their ground is BOB's, like the bar's. */
-:root.light .canvas .excalidraw.excalidraw,
-:root.light .excalidraw.excalidraw-modal-container { --island-bg-color: var(--panel); }
+/* On a light board Excalidraw's own light controls are right. Only their ground is BOB's, like the palette's, and the keys on its tools
+   and the line under them are dark enough to be read. */
+.work.on-light .canvas .excalidraw.excalidraw,
+:root:has(.work.on-light) .excalidraw.excalidraw-modal-container { --island-bg-color: var(--panel); --keybinding-color: var(--soft); --color-gray-40: var(--soft); }
 
-/* Earlier versions: the list on the right, and the strip over a version that is looked at. */
-.side { position: relative; order: 1; flex: none; width: 300px; overflow: auto; background: var(--panel); border-left: 1px solid var(--line); }
-/* Beside the canvas, the panel would leave it less than the 730px below which Excalidraw turns to its phone layout:
-   in a window that narrow it lies over the canvas, under the question asked on leaving. */
-@media (max-width: 1029.98px) {
-  .side { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; }
-  /* What stands over the canvas keeps clear of the panel: the strip with its buttons, and a message. */
-  .side + .work { padding-right: 300px; }
-  .side + .work .strip { left: calc(50% - 150px); }
-}
-.side h2 { margin: 0; padding: 15px 16px; font-size: 14px; }
-.side p { margin: 0; padding: 0 16px 14px; overflow-wrap: anywhere; }
-.side .x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--soft); font-size: 17px; line-height: 1; }
-.side .x:hover { background: var(--raise); }
-.ver { display: block; width: 100%; padding: 10px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
-.ver:hover, .ver.on { background: var(--raise); }
-.ver span { display: block; color: var(--soft); }
-/* The focus ring would be cut off by the panel's edge. */
-.ver:focus-visible { outline-offset: -2px; }
-.strip { position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 14px; border-radius: 10px; background: var(--fill); color: var(--onfill); white-space: nowrap; }
-.strip .btn { background: none; border-color: currentColor; }
+/* A drawing that was set aside, with the way back to it. */
+.aside { flex: none; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.aside .x { width: 28px; height: 28px; margin-left: -4px; border: 0; border-radius: 7px; background: none; color: var(--soft); font-size: 18px; line-height: 1; }
+.aside .x:hover { background: var(--raise); }
 
 /* At the left the palette lies where Excalidraw's style panel opens: the panel moves beside it. */
 .workspace:has(> .palette.left) .excalidraw .App-menu__left { margin-left: 188px; }

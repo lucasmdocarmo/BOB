@@ -1,0 +1,69 @@
+#!/bin/sh
+# A stand-in for the Claude Code program. It sends nothing anywhere and plays recorded answers. The tests run it, and
+# BOB Dev takes it in place of the real one when it lies in "stand-in" in its data folder.
+#
+# Everything it reads and writes lies beside it, so copy the whole folder and use the copy. Two files there set it up:
+#   answer      the name of the answer to play: "whole" for whole.jsonl
+#               With "solve" it plays another.jsonl for whoever asks for another way
+#   auth.json   what "auth status" prints. That ends with code 1 unless the file says "loggedIn": true
+#
+# For "auth status" it writes down seen-auth-pid, seen-auth-args, seen-auth-folder, seen-auth-env and seen-auth-input,
+# apart from those of a question, so that one can tell whether a question was asked.
+#
+# For each question it writes down what it was given:
+#   seen-pid, seen-args (one on each line), seen-folder (where it ran), seen-path (its PATH), seen-rules, seen-input
+#   seen-env    only the names: in the learner's own environment the values may be secrets
+#
+# An answer begins with the "init" line, as in the program itself: BOB believes no answer that has none.
+# The lines of an answer, and of auth.json, are printed as they are. These say what to do instead:
+#   #sleep 30   wait. The program "sleep" holds the output open, also when this one is ended meanwhile
+#   #hang 30    wait, as the program itself: nothing is left of it when it is ended. No line after it is played
+#   #read       read the question here. Without this line it is read before anything is printed
+#   #warn boom  write "boom" to the errors and go on
+#   #fail boom  write "boom" to the errors and end with code 1
+
+here=$(dirname "$0")
+exec 3<&0 # the question, while the standard input of the loop below is the answer
+
+play() {
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      "#sleep "*) sleep "${line#"#sleep "}" ;;
+      "#hang "*) exec sleep "${line#"#hang "}" ;;
+      "#read") cat <&3 >"$here/seen-input" ;;
+      "#warn "*) printf '%s\n' "${line#"#warn "}" >&2 ;;
+      "#fail "*)
+        printf '%s\n' "${line#"#fail "}" >&2
+        exit 1
+        ;;
+      *) printf '%s\n' "$line" ;;
+    esac
+  done <"$1"
+}
+
+if [ "$1" = auth ]; then
+  echo $$ >"$here/seen-auth-pid"
+  printf '%s\n' "$@" >"$here/seen-auth-args"
+  pwd >"$here/seen-auth-folder"
+  awk 'BEGIN { for (name in ENVIRON) print name }' >"$here/seen-auth-env"
+  cat <&3 >"$here/seen-auth-input"
+  play "$here/auth.json"
+  grep -q '"loggedIn": *true' "$here/auth.json"
+  exit
+fi
+
+echo $$ >"$here/seen-pid"
+printf '%s\n' "$@" >"$here/seen-args"
+pwd >"$here/seen-folder"
+printf '%s\n' "$PATH" >"$here/seen-path"
+awk 'BEGIN { for (name in ENVIRON) print name }' >"$here/seen-env"
+before=
+for argument in "$@"; do
+  if [ "$before" = --system-prompt-file ]; then cp "$argument" "$here/seen-rules"; fi
+  before=$argument
+done
+
+read -r answer <"$here/answer"
+if [ "$answer" = solve ] && grep -q 'a really different way' "$here/seen-rules"; then answer=another; fi
+grep -q '^#read' "$here/$answer.jsonl" || cat <&3 >"$here/seen-input"
+play "$here/$answer.jsonl"

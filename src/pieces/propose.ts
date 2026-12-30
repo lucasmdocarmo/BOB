@@ -5,13 +5,14 @@ import { entry, technologyOf, type Entry } from "../catalogue/catalogue.ts";
 import { known, named } from "../catalogue/named.ts";
 import { OFF } from "./attach.ts";
 import { bindingOf, bobOf, boxOf, cleanName, drawnPoints, isNewer, isPlaced, roleOf, type Body, type Box, type El, type Group, type Point, type Shown } from "./bob.ts";
+import { withoutComments } from "./comment.ts";
 import { GROUP } from "./group.ts";
 import { changed, type Change } from "./marks.ts";
 import { placedOn } from "./nesting.ts";
 import { figureOf, layoutOf, type Looks, type Measure } from "./piece.ts";
 import { isOver, thingsOn, type Thing } from "./reach.ts";
 import { styleOf } from "./style.ts";
-import { runsThrough, wordsOn as sizeOnArrow } from "./ways.ts";
+import { runsThrough, wordsOn as sizeOnArrow, type Over } from "./ways.ts";
 
 type Place = Omit<Box, "id">;
 
@@ -31,11 +32,15 @@ type Work =
    * in there, and `outside` that of the group that it was meant for, when that has no room. `details` come from a lesson, never from Claude.
    */
   | { do: "add"; key: string; entry: string; label: string; x: number; y: number; inside: string | null; outside: string | null; details?: string[] }
-  | { do: "connect"; from: string; to: string; label: string; later: boolean }
+  /** `over` is how its arrow goes, when that was chosen together with all the others: see clear.ts. */
+  | { do: "connect"; from: string; to: string; label: string; later: boolean; over?: Over }
   /** The connections of what goes have a step of their own. */
   | { do: "remove"; element: string }
   /** For a piece and a group what `changed` takes. For an arrow `to.label` is what is written on it. `words` say it to the learner: "Redis -> Valkey". */
   | { do: "change"; element: string; to: Change; words: string };
+
+/** What a comment says, and of which piece: a body, or the `key` of a new one. */
+export type Said = { of: string; text: string };
 
 /** A piece that is to come. `name` is what Claude calls it, if anything, and `called` what it is called without that. */
 type New = { do: "add"; key: string; entry: Entry; name: string; called: string; group: El | null; near: string | null; by: number; also?: number[] };
@@ -73,7 +78,9 @@ const leads = (link: Link, from: string, to: string): boolean => (link.there && 
  * what an earlier one made. What goes takes its connections along; an arrow that hangs on it alone is no connection, and stays,
  * and so does a locked one.
  */
-export function planned({ edits }: Offered, parts: Readonly<Record<string, string>>, all: readonly El[], measure: Measure, empty: Shown = "icon"): { steps: Step[]; gone: number } {
+export function planned({ edits }: Offered, parts: Readonly<Record<string, string>>, board: readonly El[], measure: Measure, empty: Shown = "icon"): { steps: Step[]; gone: number; comments?: Said[] } {
+  // A comment makes way for whatever comes.
+  const all = withoutComments(board);
   const live = new Map<string, El>();
   for (const e of all) if (!e.isDeleted) live.set(e.id, e);
   /** What an arrow can be joined to, by the id of each of its parts: a shape from the palette has several. */
@@ -214,7 +221,7 @@ export function planned({ edits }: Offered, parts: Readonly<Record<string, strin
     return change(it, { catalogue: to.id, ...(isKept && { label: called }) }, `${was} -> ${isKept ? called : to.name}`);
   };
 
-  const take = (edit: Exclude<Edit, { do: "write" }>): Draft | undefined => {
+  const take = (edit: Exclude<Edit, { do: "write" | "comment" }>): Draft | undefined => {
     if (edit.do === "add") return add(edit);
     if (edit.do === "connect") {
       const [from, to] = [holder(edit.from), holder(edit.to)];
@@ -245,7 +252,7 @@ export function planned({ edits }: Offered, parts: Readonly<Record<string, strin
 
   // A line for the document is nothing for the board, and so it is not gone from it either.
   const done = edits.flatMap((edit, place) => {
-    if (edit.do === "write") return [];
+    if (edit.do === "write" || edit.do === "comment") return [];
     by = edit.at ?? place;
     const step = take(edit);
     // Worked into the step of an earlier one.
@@ -261,7 +268,17 @@ export function planned({ edits }: Offered, parts: Readonly<Record<string, strin
     const { at: [x, y], inside, outside } = spots.get(step.key)!;
     return { do: "add", key: step.key, entry: step.entry.id, label: labelOf(step), x, y, inside, outside, by: step.by, ...(step.also && { also: step.also }) };
   });
-  return { steps, gone };
+  // They are no steps: each goes with its piece, when that is there after all of them.
+  const comments = edits.flatMap((edit): Said[] => {
+    const it = edit.do === "comment" ? meant(edit.of) : undefined;
+    if (edit.do !== "comment" || !it || going.has(idOf(it)) || (!isNew(it) && roleOf(it) !== "body")) return [];
+    // One that was written for what the piece was to become says nothing true of what it still is.
+    const swapped = edits.filter((other) => other.do === "swap" && other.of === edit.of).at(-1);
+    const bob = isNew(it) ? undefined : (says.get(it.id) ?? bobOf(it));
+    if (swapped?.do === "swap" && bob?.role === "body" && bob.catalogue !== meaning(swapped.part, swapped.kind).entry.id) return [];
+    return [{ of: idOf(it), text: edit.text }];
+  });
+  return { steps, gone, ...(comments.length > 0 && { comments }) };
 }
 
 // --- Where a new piece goes ----------------------------------------------------------------------------------------------
@@ -330,6 +347,17 @@ function beside({ at: [x, y], box }: Spot, { width, height, half }: Sized, words
     return Math.max(its + own < APART ? APART : its + own + GROUP.pad, its + own + room);
   };
   return [0, APART].flatMap((more) => WAYS.map(([dx, dy]): Point => [x + dx * (far([dx, dy]) + more), y + dy * (far([dx, dy]) + more)]));
+}
+
+/** So far apart are the places that are tried in a group in which nothing beside the neighbours is free. */
+const STEP = 20;
+/** The places in a group for a piece of this size, wholly in it and clear of its border, the nearest to `by` first. */
+function within({ x, y, width, height }: Place, size: Sized, by: Point): Point[] {
+  const found: Point[] = [];
+  const [right, bottom] = [x + width - size.width / 2 - GROUP.pad, y + height - size.height + size.half - GROUP.pad];
+  for (let px = x + size.width / 2 + GROUP.pad; px <= right; px += STEP) for (let py = y + size.half + GROUP.pad; py <= bottom; py += STEP) found.push([px, py]);
+  const far = ([px, py]: Point): number => Math.hypot(px - by[0], py - by[1]);
+  return found.sort((a, b) => far(a) - far(b));
 }
 
 /** Lines cover next to nothing of the box around them. As parts of a shape from the palette they do count. */
@@ -492,6 +520,7 @@ function placesFor(pieces: readonly New[], { drafts, live, all, says, measure, s
       for (const whole of [true, false]) {
         tries.push(...besideThem({ group, whole }));
         tries.push(() => free([own.at, ...beside(pointAt(own.at), size)], size, own, { group, whole }));
+        if (whole) tries.push(() => free(within(own.box, size, neighbours[0]?.by.at ?? own.at), size, own, { group, whole }));
       }
       tries.push(() => {
         outside = group.id;

@@ -4,6 +4,7 @@
 // not by its words: "Failure and growth" is a stage.
 import type { AboutStage, Change, Design, Edit, Ended, Proposal } from "../api/types.ts";
 import { STAGES, isWritten } from "../challenge/stages.ts";
+import { EXPLAIN } from "../chat/words.ts";
 
 export type Answer = {
   text: string;
@@ -122,6 +123,22 @@ function changesTo(names: Record<string, [string, string]>): Pick<Answer, "propo
   return { proposal: { edits: edits.map((edit) => ({ ...edit, why: "" })), dropped: 1 }, used };
 }
 
+/** Why, what else, and what it costs, with the first things of the board by their names. An arrow is named by its words. */
+function explaining({ pieces: [first, second], links: [link] }: Design): Pick<Answer, "text" | "parts"> {
+  const parts: Record<string, string> = {};
+  const name = (of: { id: string; element: string; label: string } | undefined, otherwise: string) => {
+    if (!of?.label) return otherwise;
+    parts[of.id] = of.element;
+    return `[[${of.id}|${of.label}]]`;
+  };
+  const text = `**Why.** ${name(first, "The service")} has to answer at once, so nothing slow may stand on the way to ${name(second, "the store")}.
+
+**What else was possible.** A second copy of ${name(second, "the store")} would take the reads too. The call "${name(link, "reads")}" would stay as it is then, and the work would still wait for it.
+
+**What it costs.** One more part that somebody has to run, and an answer that can be a few seconds old.`;
+  return { text, parts };
+}
+
 /** The answer to a question. `design` is the board that went with it. */
 export function answerFor(question: string, design?: Design): Answer {
   const names = design ? namesIn(design) : SHORTENER;
@@ -130,6 +147,10 @@ export function answerFor(question: string, design?: Design): Answer {
     const made = linked(text, names);
     return { ...made, pieces: piecesOf(made.text), ended: "whole", left_out: 0, proposal: null, ready: null, ...more };
   };
+  if (question === EXPLAIN && design) {
+    const made = explaining(design);
+    return { ...answer(""), ...made, pieces: piecesOf(made.text) };
+  }
   const half = LONG.slice(0, 420);
   if (asks("stop")) return answer(half, { ended: "stopped" });
   if (asks("fail")) return answer(half, { fails: "Claude is very busy right now. Try again in a moment." });
@@ -205,6 +226,8 @@ export function answerAbout({ stage, aim, another = false }: Omit<AboutStage, "a
       { ready },
     );
   }
+  // The steps themselves are in steps.ts: they never come into the chat.
+  if (aim === "teach") return answer("We follow one request through this answer, from the first call to the place where it can break.", { still: 600 });
   if (aim === "compare") {
     return answer(
       "## What your design has\n\nThe way of a request is clear from its beginning to its end, and what is slow does not hold it up.\n\n## What a strong answer adds\n\n- **A number for each limit.** It says how much one store takes, and when a second one is needed.\n- **What it gives up.** Data that is a few seconds old is fine here, and it says so.\n\n## What to practise next\n\nTell the design in two minutes, with the reason for each part.",
@@ -218,7 +241,7 @@ export function answerAbout({ stage, aim, another = false }: Omit<AboutStage, "a
       parts: first ? { [first.id]: first.element } : {},
     });
   const edits = solutionOf(stage, design);
-  return answer("The slow part must not hold up the answer, so it waits in a log until somebody has time for it.\n\nThe next part would be how you notice that the log gets long.", {
+  return answer("The slow part must not hold up the answer, so it waits in a log until somebody has time for it.", {
     still: 1000,
     proposal: { edits, dropped: 0 },
     parts: first ? { [first.id]: first.element } : {},

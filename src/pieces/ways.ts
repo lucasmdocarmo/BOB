@@ -12,14 +12,15 @@ type Size = Pick<Box, "width" | "height">;
 
 /**
  * By which side an arrow leaves a thing and by which it enters another, where it is let go of, and where its ends and its way are
- * then. `out` is where the stretch lies that goes round both things, when that is further out than Excalidraw leads it.
+ * then. `out` is where the stretch lies that goes round both things, when that is further out than Excalidraw leads it. `shares` are
+ * the places of its two ends along these sides, when they were chosen for a whole drawing: see clear.ts. Then BOB holds the way where Excalidraw would lead it another one.
  */
-export type Over = { side: Side; meets: Side; at: Point; isSquare: boolean; start: Port; end: Port; way: readonly Point[]; out?: number };
+export type Over = { side: Side; meets: Side; at: Point; isSquare: boolean; start: Port; end: Port; way: readonly Point[]; out?: number; shares?: readonly [number, number] };
 
 // --- Lines and boxes ----------------------------------------------------------------------------------------------------
 
 /** Nearer to each other than this, two lines are one for the eye, and over so much of their length it can be seen. */
-const ONE_LINE = 2;
+export const ONE_LINE = 2;
 const SEEN = 8;
 
 /** The stretches of a way, from corner to corner. */
@@ -61,7 +62,7 @@ export function liesOn(way: readonly Point[], other: readonly Point[]): boolean 
   });
 }
 
-const isMeeting = (a: Place, b: Place): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+export const isMeeting = (a: Place, b: Place): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 // --- The words on an arrow -----------------------------------------------------------------------------------------------
 
@@ -98,29 +99,29 @@ export function wordsAlong(label: string, measure: Measure, way: readonly Point[
 // --- The way ------------------------------------------------------------------------------------------------------------
 
 /** How far beyond both things Excalidraw 0.18.1 leads an arrow that leaves and enters by the same side. */
-const ROUND = 40;
+export const ROUND = 40;
 /** Where an end lies nearer than that to the other thing, it goes as far beyond the two ends instead, and takes each of them for a dot that reaches so far. */
 const DOT = 2;
 /** Between facing sides that lie less far apart it finds no way with a single step, and leads the arrow back and forth with six corners. */
 const STEP = 50;
 /** Nor a straight one for an arrow with a head between level things that lie less far apart: that becomes a loop through both. */
-const HEAD = 16;
+export const HEAD = 16;
 /** So far from what they would lie on the words of an arrow stand that is led further out for them. */
-const CLEAR = 16;
+export const CLEAR = 16;
 /** And so far beyond the nearer of its two things at most: further out nobody would see what it joins. */
-const FARTHEST = 300;
+export const FARTHEST = 300;
 /** The letters of a line of words stay this far within its box, above and below. */
-const LEAD = 2;
+export const LEAD = 2;
 
 const isLevel = (side: Side): boolean => side === "left" || side === "right";
 /** Whether a side is at the right or the lower end of its axis. */
 const isFar = (side: Side): boolean => side === "right" || side === "bottom";
 
 /** From where to where a box reaches on this axis. */
-const reachOn = (k: 0 | 1, { x, y, width, height }: Place) => (k ? ([y, y + height] as const) : ([x, x + width] as const));
+export const reachOn = (k: 0 | 1, { x, y, width, height }: Place) => (k ? ([y, y + height] as const) : ([x, x + width] as const));
 
 /** The sides of a box that face another one, on this axis, and how far these two lie apart. Less than 0 when they do not. */
-function gapOn(k: 0 | 1, one: Place, other: Place): { gap: number; middle: number; forward: boolean } {
+export function gapOn(k: 0 | 1, one: Place, other: Place): { gap: number; middle: number; forward: boolean } {
   const [a, b] = [reachOn(k, one), reachOn(k, other)];
   const forward = b[0] - a[1] >= a[0] - b[1];
   const [low, high] = forward ? [a[1], b[0]] : [b[1], a[0]];
@@ -143,7 +144,7 @@ export function wayBetween(start: Point, end: Point, side: Side, meets: Side, fr
   return [start, corner(start), corner(end), end];
 }
 /** Whether two things leave room on this axis for a step between their facing sides. Those that lie wholly aslant need more. */
-const hasRoom = (k: 0 | 1, from: Place, to: Place): boolean => gapOn(k, from, to).gap >= (gapOn(k ? 0 : 1, from, to).gap >= ROUND ? 2 * ROUND : STEP);
+export const hasRoom = (k: 0 | 1, from: Place, to: Place): boolean => gapOn(k, from, to).gap >= (gapOn(k ? 0 : 1, from, to).gap >= ROUND ? 2 * ROUND : STEP);
 
 /** The other pairs of sides by which an arrow can go from one thing to another, the best first: in a row round below or above, in a column at the right or the left. */
 function pairsRound(from: Thing, to: Thing): [Side, Side][] {

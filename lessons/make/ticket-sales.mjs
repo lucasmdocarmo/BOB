@@ -15,25 +15,26 @@ const PG = "https://www.postgresql.org/docs/current/";
 const source = (says, page) => ({ says, page, read: READ });
 
 // --- Chapter 5: one purchase ------------------------------------------------------------------------------------------------
+// The keys are those of the later drawings: on the learner's board Ana becomes the buyer, and what we build the first service of it.
 const flow = {
   is: "flow", title: "From the event to the ticket",
   sketch: draw(
-    [piece("ana", "user", "Ana", 0, 0), piece("shop", "service", "What we build", 400, 0), piece("pay", "external-service", "Payment company", 400, 230)],
-    [joint("ana", "shop", "look, take, order"), joint("shop", "pay", "order 7"), joint("ana", "pay", "card number"), joint("pay", "shop", "paid")],
+    [piece("buyer", "user", "Ana", 0, 0), piece("booking", "service", "What we build", 400, 0), piece("pay", "external-service", "Payment company", 400, 230)],
+    [joint("buyer", "booking", "look, take, order"), joint("booking", "pay", "order 7"), joint("buyer", "pay", "card number"), joint("pay", "booking", "paid"), joint("booking", "buyer", "ticket, by mail")],
   ),
   path: [
-    { from: "ana", to: "shop", says: "Ana opens event 12. We read the event and its seats, and write nothing." },
-    { from: "ana", to: "shop", says: "Ana takes seat 4. We write hold 31, and answer \"yours\"." },
-    { from: "ana", to: "shop", says: "Ana presses \"Pay\". We write order 7, and the number of the hold in it." },
-    { from: "shop", to: "pay", says: "\"Order 7 costs 80 euros.\" The company answers with the address of its page, and we send Ana there." },
-    { from: "ana", to: "pay", says: "Ana types the card number on that page. Nothing of it comes to us." },
-    { from: "pay", to: "shop", says: "\"Order 7 is paid.\" We write the number of the payment beside the order. Now seat 4 is sold." },
-    { from: "shop", to: "ana", says: "We make the ticket, and send it by mail." },
+    { from: "buyer", to: "booking", says: "Ana opens event 12. We read the event and its seats, and write nothing." },
+    { from: "buyer", to: "booking", says: "Ana takes seat 4. We write hold 31, and answer \"yours\"." },
+    { from: "buyer", to: "booking", says: "Ana presses \"Pay\". We write order 7, and the number of the hold in it." },
+    { from: "booking", to: "pay", says: "\"Order 7 costs 80 euros.\" The company answers with the address of its page, and we send Ana there." },
+    { from: "buyer", to: "pay", says: "Ana types the card number on that page. Nothing of it comes to us." },
+    { from: "pay", to: "booking", says: "\"Order 7 is paid.\" We write the number of the payment beside the order. Now seat 4 is sold." },
+    { from: "booking", to: "buyer", says: "We make the ticket, and send it by mail." },
   ],
 };
 
 // --- Chapter 6: the steps of the first drawing -------------------------------------------------------------------------------
-const see = { id: "see", title: "See an event", grows: { add: [piece("buyer", "user", "Buyer", 0, 0), piece("booking", "service", "Booking service", 380, -60), piece("db", "postgresql", "Tickets", 660, 10, ["events", "seats", "orders"], "one-owner")], join: [joint("buyer", "booking", "show event 12"), joint("booking", "db", "read event")] },
+const see = { id: "see", title: "See an event", grows: { add: [piece("buyer", "user", "Buyer", 0, 0), piece("booking", "service", "Booking service", 380, -60), piece("db", "postgresql", "Tickets", 660, 10, ["events", "seats"])], join: [joint("buyer", "booking", "show event 12"), joint("booking", "db", "read event")] },
   isNew: "The buyer, one service, and one database.", why: "Somebody wants to know who plays, where, and on which day.",
   breaks: "Ana has to know the number of the event. Nobody can find one by its name.",
   path: [{ from: "buyer", to: "booking", says: "Ana opens event 12." }, { from: "booking", to: "db", says: "The service reads one row, and sends it back." }], meets: [], cards: [] };
@@ -41,17 +42,17 @@ const find = { id: "find", title: "Find one", grows: {},
   isNew: "No new part. The database gets an index of the words in names and places.", why: "Ana types \"jazz Lisbon\" and wants an answer in half a second. 100,000 events with an assumed 1 KB each are 100 MB. That fits into the memory of one machine. So an index in the database is enough.",
   breaks: "Ana can look at everything, and buy nothing.",
   path: [{ from: "buyer", to: "booking", says: "\"jazz Lisbon\"" }, { from: "booking", to: "db", says: "The index knows which events have both words. No other row is read." }], meets: ["find"], cards: ["search"] };
-const take = { id: "take", title: "Take a seat", grows: { part: [{ from: "buyer", to: "booking" }, { from: "booking", to: "db" }], join: [joint("buyer", "booking", "take seat 4"), joint("booking", "db", "free? write")] },
+const take = { id: "take", title: "Take a seat", grows: { change: [{ key: "db", later: "one-owner" }], part: [{ from: "buyer", to: "booking" }, { from: "booking", to: "db" }], join: [joint("buyer", "booking", "take seat 4"), joint("booking", "db", "free? write")] },
   isNew: "No new part, but a new question on both arrows: \"take seat 4\".", why: "A buyer chooses a seat. The service looks whether it is free, and writes a hold beside it: a number, and the name. For now it has no end.",
   breaks: "What if two people choose the same seat? Mark it \"later\": chapter 8 begins with it.",
   path: [{ from: "buyer", to: "booking", says: "Ana's page asks for the seats of event 12. For now they come straight from the database." }, { from: "buyer", to: "booking", says: "Ana presses seat 4." }, { from: "booking", to: "db", says: "Is it free? Yes. Then write \"hold 31, Ana\"." }], meets: [], cards: [] };
-const pay = { id: "pay", title: "Pay", grows: { add: [piece("pay", "external-service", "Payment company", 130, 70, undefined, "hold")], join: [joint("booking", "pay", "order 7"), joint("pay", "booking", "paid")] },
+const pay = { id: "pay", title: "Pay", grows: { add: [piece("pay", "external-service", "Payment company", 130, 70, undefined, "hold")], change: [{ key: "db", details: ["events", "seats", "orders"] }], join: [joint("booking", "pay", "order 7"), joint("pay", "booking", "paid"), joint("booking", "buyer", "ticket, by mail")] },
   isNew: "A payment company, and its news back to us.", why: "Ana types the card number on the company's page, so we never see it. The company then calls our service: \"Order 7 is paid.\"",
   breaks: "Ana waits while the service makes the ticket and sends the mail. If it stops in between, Ana has paid and gets nothing. And what if Ana never pays at all? Mark that \"later\".",
   path: [{ from: "booking", to: "pay", says: "\"Order 7 costs 80 euros.\" The company answers with the address of a page. Ana pays there." }, { from: "pay", to: "booking", says: "\"Order 7 is paid.\" This comes from the company, and not from Ana's page: Ana may have closed it." }, { from: "booking", to: "db", says: "The order becomes a booking, with the number of the payment beside it." }, { from: "booking", to: "buyer", says: "The service makes the ticket and sends it by mail. Only then does Ana's page say \"Done\"." }], meets: [], cards: [] };
 
 // --- Chapter 7: what stops ---------------------------------------------------------------------------------------------------
-const news = { id: "news", title: "News of a sale", grows: { add: [piece("queue", "queue", "Sales to tell", 500, 210), piece("worker", "worker", "Ticket worker", 0, 210, ["ticket, then mail", "notes in Tickets"])], join: [joint("db", "queue", "saved news", true), joint("queue", "worker", "next sale", true), joint("worker", "buyer", "ticket, by mail", true)] },
+const news = { id: "news", title: "News of a sale", grows: { add: [piece("queue", "queue", "Sales to tell", 500, 210), piece("worker", "worker", "Ticket worker", 0, 210, ["ticket, then mail", "notes in Tickets"])], part: [{ from: "booking", to: "buyer" }], join: [joint("db", "queue", "saved news", true), joint("queue", "worker", "next sale", true), joint("worker", "buyer", "ticket, by mail", true)] },
   isNew: "A queue, which is a line where messages wait. And a worker: a program that takes one after the other, makes the ticket and sends the mail.", why: "Nobody should wait for a mail. And when the mail service is down, the sale has to count all the same. So the news is saved together with the sale, and sent on later.",
   breaks: "There is one server and one database. When one of them stops, nothing is sold.",
   path: [{ from: "booking", to: "db", says: "In one transaction, which means both or none: seat 4 is sold, and a line \"tell about order 7\"." }, { from: "db", to: "queue", says: "A program too small to be drawn carries such lines to the queue, and tries again until it works." }, { from: "queue", to: "worker", says: "The worker takes the next line, and makes the ticket." }, { from: "worker", to: "buyer", says: "It sends the ticket by mail, through a mail service that is not drawn here." }, { from: "queue", to: "worker", says: "It notes \"mail sent\" in the database. If a line comes twice, it sees the note and does nothing. If it stops between the mail and the note, Ana gets the mail twice. That does no harm: it is the same ticket." }], meets: [], cards: ["news"] };
@@ -156,7 +157,7 @@ const hold = {
   step: { id: "hold", title: "A hold that ends", grows: { settles: ["hold"], add: [piece("job", "scheduled-job", "Money job", 430, 60, ["every minute", "works on Tickets"])], part: [{ from: "booking", to: "db" }], join: [joint("booking", "db", "if free or over"), joint("job", "pay", "paid? or: money back")] },
     isNew: "An end time beside each seat. And a job that looks after the money.", why: "Without an end, a fifth of the seats would stay with people who never pay. The seat comes back without any job. The money needs one, because the news of a payment can get lost.",
     breaks: "It is ten o'clock, the sale opens, and a million people come at once.",
-    path: [{ from: "booking", to: "db", says: "\"Seat 4 has hold 31, for Ana, until 10:08, if it is not sold, and it is free or its time is over.\"" }, { from: "pay", to: "balancer", says: "\"Order 7 is paid\", with a signature." }, { from: "booking", to: "db", says: "In one transaction, first write the number of the payment. It may stand there only once. Is it there already? Then stop: this news was dealt with." }, { from: "booking", to: "db", says: "If not: \"Sold, if seat 4 is not sold yet and still has hold 31.\" A row changed? Then order 7 is paid. None? Then write a line beside the payment: \"Send the money back.\" Either way, order 7 no longer waits." }, { from: "job", to: "pay", says: "\"Is order 7 paid?\" The job asks this about each order that still waits, also after its hold is over. A yes goes through steps 3 and 4, like the news." }, { from: "job", to: "pay", says: "\"Send the money back.\" The job reads the saved line, and sends it under the same number each time, so a second try does not pay twice. Once the company says that it is done, the job notes it, and sends it no more." }],
+    path: [{ from: "booking", to: "db", says: "\"Seat 4 has hold 31, for Ana, until 10:08, if it is not sold, and it is free or its time is over.\"" }, { from: "pay", to: "balancer", says: "\"Order 7 is paid\", with a signature." }, { from: "booking", to: "db", says: "In one transaction, first write the number of the payment. It may stand there only once. Is it there already? Then stop: this news was dealt with." }, { from: "booking", to: "db", says: "If not: \"Sold, if seat 4 is not sold yet and still has hold 31.\" A row changed? Then order 7 is paid. None? Then write a line beside the payment: \"Send the money back.\" Either way, order 7 no longer waits." }, { from: "job", to: "pay", says: "\"Is order 7 paid?\" The job asks this about each order that still waits, also after its hold is over. A yes goes through steps 3 and 4, like the news." }, { from: "job", to: "pay", says: "\"Send the money back.\" The job reads the saved line, and sends it under the same number each time, so a second try does not pay twice. The company may forget that number after a day. So a later try first asks whether the money went back. Once the company says that it is done, the job notes it, and sends it no more." }],
     meets: ["time-to-pay", "paid"], cards: ["hold-place", "hold-end"] },
 };
 
@@ -177,7 +178,7 @@ const opening = {
     { id: "all-in", name: "Let all in, add servers", mark: "weak",
       sketch: draw([crowd(), service("Many servers"), seatsDb()], [joint("crowd", "booking", "100,000 / s"), joint("booking", "seats", "all of them")], ["seats"]),
       how: "More copies of the service start before ten. Each takes its part of the crowd.",
-      costs: "The copies all write to the same database. That is where it is full. More servers only bring the crowd there faster.",
+      costs: "The copies all write to the same database. That is the part that cannot keep up. More servers only bring the crowd there faster.",
       rightWhen: "The work is done in the servers themselves, such as making pictures smaller." },
     { id: "refuse", name: "Refuse, and say when to return", mark: "good",
       sketch: draw([crowd(), piece("gate", "rate-limiter", "Limit", 240, 90, ["500 a second", "refuse the rest"]), service("Booking service", undefined, 470, 90), seatsDb("Seats", undefined, 740, 90)], [joint("crowd", "gate", "let me in"), joint("gate", "booking", "500"), joint("booking", "seats", "take")]),
@@ -198,14 +199,14 @@ const opening = {
       sketch: draw([crowd(), piece("room", "service", "Waiting room", 380, 0, ["give a place", "let 500 in"]), service("Booking service", undefined, 380, 190), seatsDb("Seats", undefined, 680, 190)], [joint("crowd", "room", "get a pass"), joint("crowd", "booking", "take, with pass"), joint("booking", "seats", "take")], ["room"]),
       works: ["Whoever is in has a pass, and goes on buying.", "No seat is sold twice."],
       fails: ["Nobody new gets in.", "The places are lost if they stood only in the memory of the room. So it writes them down, and never stands alone."] }],
-  theory: "When more comes in than can be done, a line grows somewhere. Let it grow in a place that you chose, outside of the part that is full. Deciding at the door how many get in is called admission control.",
+  theory: "When more comes in than can be done, a line grows somewhere. Let it grow in a place that you chose, outside of the part that cannot keep up. Deciding at the door how many get in is called admission control.",
   remember: "A crowd at the counter stops the counter. A crowd at the door only waits.",
   again: ["Coding contests: everybody sends a program in the last minute.", "Ad clicks: one advert suddenly gets half of all clicks."],
   interview: "I chose a waiting room over more servers because the database is the narrow part, and people can see their place. I'd switch to a plain refusal if programs were calling and not people.",
   step: { id: "opening", title: "The opening", grows: { add: [piece("room", "service", "Waiting room", 40, -190, ["give a place", "let 500 in"])], part: [{ from: "buyer", to: "balancer" }], join: [joint("buyer", "balancer", "find, take"), joint("buyer", "room", "get a pass")] },
     isNew: "A waiting room beside the way in. Only a sale with a crowd goes through it. Looking for events goes on as before.", why: "A million people come, and 500 can be served each second. Everybody sees their place.",
     breaks: "Those who are in all look at the seat map, and load it again and again.",
-    path: [{ from: "buyer", to: "room", says: "Ana gets place 7,412, and sees it move. Whoever waits loads only this small page, and no seat map." }, { from: "room", to: "buyer", says: "About 15 seconds later it is Ana's turn. Ana's page gets a signed pass." }, { from: "buyer", to: "balancer", says: "Ana takes seat 4, and the pass goes along. The booking service checks it." }, { from: "room", to: "buyer", says: "After 100 seconds all seats are on hold. The room stops, and says: \"Some may come back.\" When holds end, it lets in as many people as there are free seats. Only when all are sold does it say \"sold out\"." }], meets: ["opening"], cards: ["crowd"] },
+    path: [{ from: "buyer", to: "room", says: "Ana gets place 7,412, and sees it move. Whoever waits loads only this small page, and no seat map." }, { from: "buyer", to: "room", says: "About 15 seconds later it is Ana's turn. Ana's page asks again, and gets a signed pass." }, { from: "buyer", to: "balancer", says: "Ana takes seat 4, and the pass goes along. The booking service checks it." }, { from: "buyer", to: "room", says: "After 100 seconds all seats are on hold. The room lets nobody in, and tells whoever asks: \"Some may come back.\" When holds end, it lets in as many people as there are free seats. Only when all are sold does it say \"sold out\"." }], meets: ["opening"], cards: ["crowd"] },
 };
 
 // --- Hard part 4 -----------------------------------------------------------------------------------------------------------
@@ -247,7 +248,7 @@ const map = {
   step: { id: "map", title: "A true map", grows: { add: [piece("live", "realtime-gateway", "Live line", 290, -260), piece("cache", "redis", "Seat map", 500, -190, ["copy, 1 second old"])], join: [joint("booking", "cache", "map"), joint("cache", "live", "new"), joint("live", "buyer", "changed seats")] },
     isNew: "A copy of the seat map, and a line that stays open to each page.", why: "The copy is up to 1 second old, and its changes are sent as soon as it is made. So there is room to stay within 2 seconds.",
     breaks: "One event is still sold by one database. With two million people, the last one waits 2,000,000 / 500 = 4,000 seconds. So first measure how many buyers it can really serve. Are they too few? Then divide the seats by block of the hall.",
-    path: [{ from: "buyer", to: "balancer", says: "Ana's page loads the whole map once. The server that gets the request takes it from the copy." }, { from: "booking", to: "db", says: "Once a second, one server reads the seats. A seat whose hold is over counts as free." }, { from: "booking", to: "cache", says: "It puts them into the copy." }, { from: "cache", to: "live", says: "The live line compares the new copy with the last one, and takes what changed." }, { from: "live", to: "buyer", says: "Ana sees seat 5 turn grey." }],
+    path: [{ from: "buyer", to: "balancer", says: "Ana's page loads the whole map once. The server that gets the request takes it from the copy." }, { from: "booking", to: "db", says: "Once a second, one server reads the seats. A seat that is not sold, and whose hold is over, counts as free." }, { from: "booking", to: "cache", says: "It puts them into the copy." }, { from: "cache", to: "live", says: "The live line compares the new copy with the last one, and takes what changed." }, { from: "live", to: "buyer", says: "Ana sees seat 5 turn grey." }],
     meets: ["map"], cards: ["strict", "same-read", "page-hears", "cache-hears"] },
 };
 
@@ -311,7 +312,7 @@ const cards = [
       { type: "A waiting room", fit: "fits", why: "People get a place and see it. It can be bought: Cloudflare's shows about how long it will take, and lets people in by order or at random.", take: [], sketch: three(["user", "Crowd"], ["service", "Room"], SVC, "let me in", "500 / s") },
       { type: "A refusal with a time to come back", fit: "price", why: "It is quickly built, and it protects the rest. The price: luck and fast programs win, and that feels unfair.", take: [], sketch: three(["user", "Crowd"], ["rate-limiter", "Limit"], SVC, "let me in", "500 / s") },
       { type: "A queue for the orders", fit: "no", why: "It is good for work that nobody watches. But Ana wants to choose a seat now, and an order that waits for minutes asks for a seat that is long gone.", take: [], sketch: three(SVC, ["queue", "Orders"], ["worker", "Worker"], "seat 4?", "too late", ["b"]) },
-      { type: "More machines", fit: "no", why: "All of them would write to the same database, and that is what is full.", take: [], sketch: two(["service", "200 servers"], DB, "too many", ["b"]) },
+      { type: "More machines", fit: "no", why: "All of them would write to the same database, and that is what cannot keep up.", take: [], sketch: two(["service", "200 servers"], DB, "too many", ["b"]) },
     ],
     switchWhen: "Programs call, and not people. Or never more come than you can serve: then you need none of it.",
     interview: "I chose a waiting room over a refusal because people see their place, and pressing faster does not help. I'd switch to a refusal for programs.",
@@ -385,7 +386,7 @@ const lesson = {
       { is: "needs" },
       { is: "words", title: "What we leave out, for now", answers: [1, 2], lines: ["Signing in: we assume that Ana is signed in, and that the service knows who asks.", "Selling a ticket on to somebody else, prices that change with the demand, and showing the ticket at the door.", "Say this aloud in an interview. It shows that you saw it, and it keeps the time for what is hard."] },
     ],
-    // 2. Back of the envelope
+    // 2. Back of The Envelope
     [
       { is: "words", title: "The numbers we assume", answers: [2, 3, 4], lines: ["Nobody gives you all the numbers. Assume round ones, and say that you do.", "100,000 events are on sale. An event has 5,000 seats on average, and the largest has 50,000.", "10 million times a day, somebody searches or opens an event.", "At the largest sale a million people come. We assume that we can serve 500 of them each second."] },
       { is: "sum", sum: { title: "An ordinary day", lines: [
@@ -406,7 +407,7 @@ const lesson = {
         { says: "Until all 50,000 seats are on hold, if each person takes one", work: "50000 / 500", is: 100, unit: "seconds" },
       ], settles: "This minute is the hard part. After 100 seconds all seats are on hold, and most people still wait. So the page has to tell them early." } },
     ],
-    // 3. Core entities
+    // 3. Core Entities
     [
       { is: "words", title: "One evening, five things", lines: [
         "Ana finds event 12, a jazz evening in Lisbon. Ana chooses seat 4, and it is kept for a while: that is a hold.",
@@ -428,7 +429,7 @@ const lesson = {
         "Which kind of database keeps all this? Decide that after the first hard part, in chapter 8. Then you know what it has to be able to do. Until then our drawings simply take PostgreSQL.",
       ] },
     ],
-    // 4. API and interfaces
+    // 4. API Design
     [
       { is: "calls", lines: [
         { call: "GET /events?words=jazz+lisbon", says: "finds events" },
@@ -442,7 +443,7 @@ const lesson = {
       { is: "words", title: "Why they look like this", lines: [
         "These calls are our API: all that others can ask of us. GET only reads, so it does no harm to ask again. POST changes something.",
         "Taking a seat and paying are two calls. Between them a person looks for a bank card, and that can take minutes.",
-        "A hold leads to one order. So when Ana presses \"Pay\" twice, the second call finds order 7 and makes no new one.",
+        "A hold leads to one order: its number may stand in the orders only once. So when Ana presses \"Pay\" twice, even at the same moment, both calls end at order 7.",
       ] },
       { is: "words", title: "How an answer says how it went", answers: [2, 3], lines: [
         "Each answer begins with a number, its status. 200 means that all went well.",
@@ -455,7 +456,7 @@ const lesson = {
         "That is why the news is signed. A signature is a mark that a stranger can't make, and that we can check. It covers the time as well, so a stranger can't send us old news again.",
       ] },
     ],
-    // 5. Data flow
+    // 5. Data Flow
     [
       { is: "words", title: "One box, for now", lines: [
         "Before we draw what is inside, we follow Ana through one purchase. All that we build is still a single box.",
@@ -469,9 +470,9 @@ const lesson = {
         "Ana does not have to wait for step 7. Keep that in mind for chapter 7.",
       ] },
     ],
-    // 6. System design
+    // 6. System Design
     [see, find, take, pay].map((step) => ({ is: "step", step })),
-    // 7. Failures, security, growth and resilience
+    // 7. Enhancements
     [
       { is: "words", title: "Now something stops", lines: [
         "The drawing is complete: Ana can find, take and pay, and gets a ticket. It works as long as every part works.",
@@ -490,6 +491,7 @@ const lesson = {
         "The payment company stops. Nobody can pay, so nothing is sold. But people can still find events, and the page tells them to try again later.",
         "One server stops. The others get its requests. Whoever was just being served presses again.",
         "The payment company was being served too, and it does not press. So we answer \"got it\" only once the payment is written. Without that answer, the company sends its news again.",
+        "And if the news never comes? Then we ask. A small job asks the company about each order that still waits. Chapter 8 draws it.",
         "The load balancer stops. Then nobody gets in. So there are two of it, and the second takes over.",
       ] },
       { is: "words", title: "And when a database stops?", answers: [1, 2], lines: [
@@ -498,10 +500,11 @@ const lesson = {
         "The old first one comes back. It must not go on writing. Otherwise both sell seat 4.",
         "A second database is no backup. It copies a wrong delete as well. So keep backups too, and try now and then to bring one back.",
       ] },
-      { is: "words", title: "Who may do what?", answers: [1, 2, 3], lines: [
+      { is: "words", title: "Who may do what?", answers: [1, 2, 3, 4], lines: [
         "Card numbers never come to us. What we don't have, nobody can steal from us.",
         "Anybody who finds the address for \"order 7 is paid\" can call it. So we look at the signature first, and throw away what has no right one.",
         "Order 7 is Ana's. If somebody else asks for it, the answer is no. The service checks this at each call, because people can change what a page sends.",
+        "Somebody could take the whole hall and never pay. Then nobody else gets a seat. So one person can hold at most six seats.",
       ] },
       { is: "words", title: "What breaks first when it grows?", answers: [1, 2], lines: [
         "The database, because every sale goes through it.",
@@ -510,7 +513,7 @@ const lesson = {
         "A million people in one minute are another matter. That is a hard part of its own, in chapter 8.",
       ] },
     ],
-    // 8. Deep dives
+    // 8. Deep Dives
     [
       { is: "hard", hard: oneOwner },
       { is: "words", title: "Three seats together", answers: [2], lines: [
@@ -529,7 +532,7 @@ const lesson = {
       { is: "hard", hard: opening },
       { is: "hard", hard: map },
     ],
-    // 9. Any questions?
+    // 9. Any Questions?
     [
       { is: "words", title: "The whole in one minute", answers: [1, 2, 3, 4], lines: ["A waiting room lets in 500 people each second. A load balancer sends them to one of several equal servers.", "A seat is taken with one conditional write in one SQL database, and it carries an end time.", "The payment company tells us, signed, that an order is paid. The last write checks that the seat is not sold yet and still has the hold. A job asks about orders that still wait, and sends money back.", "The map comes from a copy that is at most a second old, and a line sends what changed. Tickets are made later, from news that was saved with the sale."] },
       { is: "needs" },

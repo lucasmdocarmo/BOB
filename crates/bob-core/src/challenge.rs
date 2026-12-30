@@ -21,14 +21,14 @@ pub use writing::writing;
 /// The stages of a question, in the order in which the learner works through them. The first one is stage 1.
 pub const STAGES: [&str; 9] = [
     "Requirements",
-    "Back of the envelope",
-    "Core entities",
-    "API and interfaces",
-    "Data flow",
-    "System design",
-    "Failures, security, growth and resilience",
-    "Deep dives",
-    "Any questions?",
+    "Back of The Envelope",
+    "Core Entities",
+    "API Design",
+    "Data Flow",
+    "System Design",
+    "Enhancements",
+    "Deep Dives",
+    "Any Questions?",
 ];
 
 /// Where each of the seven stages of the BOB before went, by its old number. Migration 5 in `db.rs` moves the learner's
@@ -358,6 +358,22 @@ mod tests {
 
     fn is_refused(raw: &str) -> bool {
         matches!(Challenge::read(raw), Err(Error::Invalid(why)) if why == SENTENCE)
+    }
+
+    #[test]
+    fn the_stages_have_the_names_that_the_learner_reads() {
+        let names = [
+            "Requirements",
+            "Back of The Envelope",
+            "Core Entities",
+            "API Design",
+            "Data Flow",
+            "System Design",
+            "Enhancements",
+            "Deep Dives",
+            "Any Questions?",
+        ];
+        assert_eq!(STAGES, names);
     }
 
     #[test]
@@ -814,24 +830,134 @@ mod tests {
         for (id, file) in FILES {
             let raw: Value = serde_json::from_str(file).unwrap();
             let read = Challenge::read(file).unwrap();
-            // Those of a file with seven stages are read where `NOW` says, between the two that are widened in.
-            let written: Vec<usize> = match raw["stages"].as_array().map(Vec::len) {
-                Some(7) => NOW.into_iter().map(usize::from).collect(),
-                _ => (1..=STAGES.len()).collect(),
-            };
-            let mut as_written = to_value(&read).unwrap();
-            as_written["stages"] = written.iter().map(|stage| as_written["stages"][stage - 1].clone()).collect();
+            let as_written = to_value(&read).unwrap();
             // A text that was cut, a point that was left out and a field that BOB does not know make the two differ.
             let [wrote, read_as] = [&raw, &as_written].map(|json| format!("{json:#}"));
             assert_eq!(wrote.lines().zip(read_as.lines()).find(|(one, other)| one != other), None, "{id}");
             // These two `read` does not refuse: the learner can work with fewer.
-            for stage in written {
-                let guide = &read.stages[stage - 1];
-                assert!((1..=MOST_MISTAKES).contains(&guide.mistakes.len()), "{id}, {}", STAGES[stage - 1]);
+            for (guide, stage) in read.stages.iter().zip(STAGES) {
+                assert!((1..=MOST_MISTAKES).contains(&guide.mistakes.len()), "{id}, {stage}");
             }
             assert!((2..=MOST_DIVES).contains(&read.deep_dives.len()), "{id}");
         }
         assert_eq!(written().len(), FILES.len());
+    }
+
+    /// The most words of a sentence that the learner reads before they answer, and of a point of the guide.
+    pub(super) const SENTENCE_WORDS: usize = 20;
+    pub(super) const POINT_WORDS: usize = 35;
+
+    /// Signs that stand alone, such as the dash before an entry of a list, are no words.
+    pub(super) fn words(text: &str) -> usize {
+        text.split_whitespace().filter(|word| word.contains(char::is_alphanumeric)).count()
+    }
+
+    /// The sentences of a text. One ends at a full stop, a question mark or an exclamation mark with a gap behind it, or at
+    /// the end of a line, so the "1.5" of a number ends none. Where the next word begins with a small letter, the sentence
+    /// goes on: behind "e.g.", and over a line break that only hides its length.
+    pub(super) fn sentences(text: &str) -> Vec<String> {
+        let mut all: Vec<String> = Vec::new();
+        let mut ended = true;
+        for line in text.lines() {
+            for (at, word) in line.split_whitespace().enumerate() {
+                let goes_on = word.starts_with(char::is_lowercase);
+                match all.last_mut() {
+                    Some(sentence) if goes_on || !(ended || at == 0) => *sentence = format!("{sentence} {word}"),
+                    _ => all.push(word.into()),
+                }
+                let bare = word.trim_matches(['"', '\'', '(', ')', '[', ']']);
+                let shortened = ["e.g.", "i.e.", "etc.", "vs."].contains(&bare.to_lowercase().as_str());
+                ended = bare.ends_with(['.', '?', '!']) && !shortened;
+            }
+        }
+        all
+    }
+
+    /// What is too long in a question to be easy to read, each with its number of words.
+    fn too_long(challenge: &Challenge) -> Vec<String> {
+        let counted =
+            |text: &str, most: usize| Some(words(text)).filter(|many| *many > most).map(|many| format!("{many}: {text}"));
+        let asked = std::iter::once(&challenge.brief).chain(challenge.stages.iter().map(|stage| &stage.question));
+        let points = challenge.stages.iter().flat_map(|stage| stage.covers.iter().chain(&stage.mistakes));
+        let points = points.chain(challenge.deep_dives.iter().flat_map(|dive| &dive.covers));
+        asked
+            .flat_map(|text| sentences(text))
+            .filter_map(|sentence| counted(&sentence, SENTENCE_WORDS))
+            .chain(points.filter_map(|point| counted(point, POINT_WORDS)))
+            .collect()
+    }
+
+    #[test]
+    fn the_words_are_easy() {
+        let mut openings = BTreeSet::new();
+        for (id, file) in FILES {
+            // Counted in the file: `read` widens a question of seven stages with two that are the same for every question.
+            let raw: Value = serde_json::from_str(file).unwrap();
+            assert_eq!(raw["stages"].as_array().map(Vec::len), Some(STAGES.len()), "{id} has a stage of its own for each");
+            let read = Challenge::read(file).unwrap();
+            assert_eq!(too_long(&read), Vec::<String>::new(), "{id}");
+            openings.extend(read.stages.into_iter().map(|stage| stage.question));
+        }
+        assert_eq!(openings.len(), FILES.len() * STAGES.len(), "two stages ask the same");
+    }
+
+    /// Whether an opening question ends with how much is enough, in numbers.
+    pub(super) fn says_what_is_enough(question: &str) -> bool {
+        sentences(question).last().is_some_and(|last| last.starts_with("Enough: ") && last.contains(char::is_numeric))
+    }
+
+    #[test]
+    fn each_stage_says_when_it_is_done() {
+        assert!(says_what_is_enough("Make a list. Enough: 3 to 5 actions."));
+        for open in ["", "Make a list.", "Enough: 3 calls. Then draw.", "Make a list. Enough: some calls."] {
+            assert!(!says_what_is_enough(open), "{open}");
+        }
+        for (id, challenge) in written() {
+            for (stage, guide) in STAGES.iter().zip(&challenge.stages) {
+                assert!(says_what_is_enough(&guide.question), "{id}, {stage}: {}", guide.question);
+            }
+            // An idiom that a reader of English as a second language took for a letter.
+            assert!(challenge.stages[1].question.contains("rough sums"), "{id} explains the name of stage 2");
+            // Its name made readers wait for somebody's questions.
+            assert!(challenge.stages[8].question.starts_with("You need no questions here"), "{id}, stage 9");
+        }
+    }
+
+    #[test]
+    fn a_sentence_and_a_point_that_are_too_long_are_noticed() {
+        let long = |many: usize| format!("Word{}.", " word".repeat(many - 1));
+        let mut own = sample();
+        own.brief = format!("{} {}", long(20), long(20));
+        own.stages[4].question = long(20);
+        own.stages[8].covers[1] = long(35);
+        assert_eq!(too_long(&own), Vec::<String>::new());
+        // One word more, at each place where a text can stand.
+        type Place = fn(&mut Challenge) -> &mut String;
+        let places: [(usize, Place); 5] = [
+            (21, |own| &mut own.brief),
+            (21, |own| &mut own.stages[8].question),
+            (36, |own| &mut own.stages[0].covers[1]),
+            (36, |own| &mut own.stages[8].mistakes[0]),
+            (36, |own| &mut own.deep_dives[1].covers[0]),
+        ];
+        for (many, place) in places {
+            let mut own = own.clone();
+            *place(&mut own) = long(many);
+            assert_eq!(too_long(&own), [format!("{many}: {}", long(many))]);
+        }
+    }
+
+    #[test]
+    fn a_sentence_ends_where_a_reader_ends_it() {
+        let split = |text: &str, into: &[&str]| assert_eq!(sentences(text), into, "{text}");
+        split("One. Two? Three! Four", &["One.", "Two?", "Three!", "Four"]);
+        split("It takes 1.5 seconds. 99.99% is more.", &["It takes 1.5 seconds.", "99.99% is more."]);
+        split("Show parts, e.g. a queue. Or (e.g. Redis) a store.", &["Show parts, e.g. a queue.", "Or (e.g. Redis) a store."]);
+        split("Ana hears \"Taken.\" Then? (Yes.) Good.", &["Ana hears \"Taken.\"", "Then?", "(Yes.)", "Good."]);
+        split("Draw:\n- The way in\n- The way out", &["Draw:", "- The way in", "- The way out"]);
+        // A line break in the middle of a sentence does not make two short ones of it.
+        split("Draw the way\n\nof a click.", &["Draw the way of a click."]);
+        assert_eq!(words("- The \"way\" in: 1.5 ms"), 5);
     }
 
     #[test]

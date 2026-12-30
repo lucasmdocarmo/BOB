@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { bobOf, roleOf } from "../pieces/bob.ts";
 import type { Dock } from "../palette/dock.ts";
+import { withTheirComments } from "../pieces/comment.ts";
 import { boxOnScreen } from "../pieces/overlay.ts";
 import { placeOf } from "../pieces/reach.ts";
 import { AskDelete } from "./AskDelete.tsx";
@@ -9,11 +10,14 @@ import type { Editor } from "./editor.ts";
 import { chosen, isBusy } from "./elements.ts";
 import { freeRoom, panelShows, type Drawing } from "./floating.ts";
 import { Grips } from "./Grips.tsx";
+import { NoteMore } from "./NoteMore.tsx";
 import { usePanel } from "./panelShown.ts";
 import { Preview } from "./Preview.tsx";
+import { Soft } from "./Soft.tsx";
 import { Reach } from "./Reach.tsx";
 import { keepKeys } from "./scene.ts";
 import { SelectionBar } from "./SelectionBar.tsx";
+import { Along } from "../teach/Along.tsx";
 import { RenderGuard } from "../ui/RenderGuard.tsx";
 
 /** How far a question keeps off what stands at the edges of the canvas. */
@@ -27,8 +31,8 @@ function boxFrom(numbers: string): { x: number; y: number; width: number; height
   return { x, y, width, height };
 }
 
-/** `palette` says where the palette stands, or null when it does not show. `covered` is how much of the canvas lies under the chat, and `coveredLeft` under the document. */
-type Props = { editor: Editor; bob: Bob; palette: Dock | null; covered: number; coveredLeft: number };
+/** `onMore` opens the document at a stage, where there is one. `palette` says where the palette stands, or null when it does not show. `covered` is how much of the canvas lies under the chat, and `coveredLeft` under the document. */
+type Props = { editor: Editor; bob: Bob; palette: Dock | null; covered: number; coveredLeft: number; onMore?: ((stage: number) => void) | undefined };
 type Around = Pick<Props, "palette" | "covered" | "coveredLeft"> & { panel: boolean };
 
 /** The drawing as it is now, for what goes by it. `isHeld`: the pointer has a grip or a new arrow, of which Excalidraw knows nothing. */
@@ -73,14 +77,14 @@ function OverDrawing({ editor, around, isHeld, children }: { editor: Editor; aro
  * as its x, y, width and height, and `--zoom` tells what is in it how large the drawing shows. The places are written to the page
  * directly, not through React, so that everything keeps up while the learner drags and zooms.
  */
-export function Layer({ editor, bob, palette, covered, coveredLeft }: Props): ReactNode {
+export function Layer({ editor, bob, palette, covered, coveredLeft, onMore }: Props): ReactNode {
   const layer = useRef<HTMLDivElement>(null);
   const view = useSyncExternalStore(bob.watch, bob.view);
   /** Whether a grip is dragged, or an arrow from one of the arrow buttons. */
   const [isHeld, setHeld] = useState(false);
   const panel = usePanel();
   const around = { palette, covered, coveredLeft, panel };
-  const { selected, ask, tool, lit, proposed, pointed } = view;
+  const { selected, ask, tool, lit, proposed, pointed, spot, glow } = view;
   const asked = ask && editor.getSceneElements().find((e) => roleOf(e) === "group" && bobOf(e)?.owner === ask.owner);
 
   const place = () => {
@@ -136,19 +140,36 @@ export function Layer({ editor, bob, palette, covered, coveredLeft }: Props): Re
 
   return (
     <div className={`layer${selected.bob ? " over-bob" : ""}${panel ? "" : " no-panel"}`} ref={layer} onKeyDown={keepKeys}>
+      {/* First, so that it dims the drawing alone and nothing of what BOB shows over it. */}
+      {spot && (
+        <OverDrawing editor={editor} around={around} isHeld={isHeld}>
+          {(drawing) => <Along spot={withTheirComments(spot, drawing.elements)} drawing={drawing} />}
+        </OverDrawing>
+      )}
+      {/* Under all the others. A step that is taught has a light of its own, and while it shows nothing else is spoken of. */}
+      {!spot && glow.length > 0 && (
+        <OverDrawing editor={editor} around={around} isHeld={isHeld}>
+          {(drawing) => <Soft glow={glow} drawing={drawing} />}
+        </OverDrawing>
+      )}
       {/* The two keys differ also for a copy: its rectangle and its owner have the same id. */}
       {selected.what === "group" && tool === "selection" && <Grips key={`grips ${selected.box.id}`} editor={editor} bob={bob} owner={selected.owner} on={selected.box.id} onHold={setHeld} />}
       {/* What an answer in the chat names, while the learner is on its name there. */}
       {lit.map((id) => (
         <div key={`lit ${id}`} className="lit" data-around={id} aria-hidden="true" />
       ))}
-      <Preview proposed={proposed} pointed={pointed} />
+      <Preview proposed={spot ? null : proposed} pointed={pointed} />
       <OverDrawing editor={editor} around={around} isHeld={isHeld}>
         {(drawing) => <SelectionBar bob={bob} view={view} drawing={drawing} />}
       </OverDrawing>
       <OverDrawing editor={editor} around={around} isHeld={isHeld}>
         {(drawing) => <Reach editor={editor} bob={bob} view={view} drawing={drawing} onHold={setHeld} />}
       </OverDrawing>
+      {onMore && (
+        <OverDrawing editor={editor} around={around} isHeld={isHeld}>
+          {(drawing) => <NoteMore tool={tool} drawing={drawing} onMore={onMore} />}
+        </OverDrawing>
+      )}
       {ask && asked && <AskDelete key={`ask ${ask.owner}`} bob={bob} ask={ask} over={asked.id} />}
     </div>
   );

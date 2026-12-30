@@ -1,0 +1,46 @@
+/* What lies over the drawing and goes by it: the bar for what is selected with its windows, the name field, and the marks. */
+.selection-bar, .selection-window, .name-field, .mark-tip span { background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px var(--shade); }
+/* Over the marks, which come after them. */
+.selection-bar, .selection-window { position: absolute; border-radius: 10px; pointer-events: auto; }
+
+.selection-bar { top: 0; left: 0; display: flex; flex-wrap: wrap; gap: 2px; width: max-content; padding: 4px; }
+.selection-bar button { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 9px; border: 0; border-radius: 7px; background: none; white-space: nowrap; }
+.selection-bar button:hover, .selection-bar [aria-expanded="true"], .selection-bar [aria-pressed="true"] { background: var(--raise); }
+/* The one that holds has a line around it too: its ground alone is what a button has under the pointer. */
+.selection-bar [aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--soft); }
+.selection-bar button:focus-visible, .selection-window button:focus-visible { outline-offset: -2px; }
+/* A long name is cut short here, and whole in the tooltip. */
+.selection-bar .opens span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.selection-bar .opens::after { content: ""; flex: none; border: 4px solid transparent; border-top: 5px solid var(--soft); border-bottom-width: 0; }
+.selection-bar .sample { width: 18px; border-top: 2px solid; }
+.selection-bar .sample.dashed { border-top-style: dashed; }
+
+.selection-window { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.selection-window:focus { outline: none; }
+.selection-window .field { flex: none; padding: 5px 8px; }
+.selection-window ul { flex: 1; position: relative; margin: 0; padding: 0; overflow: hidden auto; overscroll-behavior: contain; list-style: none; }
+.selection-window li button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 29px; padding: 2px 4px; border: 0; border-radius: 7px; background: none; text-align: left; line-height: 1.2; overflow-wrap: anywhere; }
+.selection-window li button:hover, .selection-window [aria-current="true"] { background: var(--raise); }
+.selection-window [aria-current="true"] { font-weight: 600; }
+.selection-window img { flex: none; }
+.selection-window p { margin: 0 4px; }
+/* Read aloud and not seen. */
+.selection-window .unseen { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A group type as it is drawn, small. */
+.selection-window .outline { flex: none; width: 20px; height: 15px; margin: 0 2px; border: 1.5px solid var(--soft); border-radius: 5px; }
+.selection-window .outline.dashed { border-style: dashed; }
+
+/* Over the old name, which it must hide. */
+.name-field { position: absolute; top: 0; left: 0; padding: 0 4px; border: 0; border-radius: 5px; line-height: 1.25; text-align: center; pointer-events: auto; }
+.name-field.of-group { text-align: left; }
+.name-field.of-drawn { font-family: "Comic Shanns", cursive; }
+.name-field:focus { outline: 2px solid var(--ink); outline-offset: 0; }
+
+/* Each is placed by its middle. None takes a press: the learner takes hold of an arrow's end just where its ring is. */
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.marks > * { position: absolute; top: 0; left: 0; }
+.note-dot { width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--ink); }
+.loose-end { width: 14px; height: 14px; margin: -7px; border: 2px solid var(--critical); border-radius: 50%; }
+.mark-tip span { position: absolute; left: -7px; top: 13px; padding: 3px 9px; border-radius: 7px; white-space: nowrap; }
+.mark-tip .to-left { left: auto; right: -7px; }
+.mark-tip .over { top: auto; bottom: 13px; }

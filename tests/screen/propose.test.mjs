@@ -349,7 +349,9 @@ test("a place that lies wholly in its group comes first, and then one with only 
   // Right of p the piece would stand across the frame, which is at 230.
   assert.deepEqual(place(400, 400), from(middle(p, "p"), 140, 0));
   assert.deepEqual(place(230, 400), from(middle(p, "p"), 0, 140));
-  assert.deepEqual(place(230, 160), from(middle(p, "p"), 140, 0), "there is no other");
+  // Neither beside p nor in the middle of the group, but elsewhere in it: then there, clear of its frame.
+  assert.deepEqual(place(230, 160), [168, 88]);
+  assert.deepEqual(place(230, 110), from(middle(p, "p"), 140, 0), "there is no other");
   // Beside q only its middle would be in the group. In the middle of the group all of it is.
   const row = board(area("g", 0, 0, 470, 160, "Core"), shape("far", 10, 50, 50, 60), shape("left", 150, 50, 50, 60), piece("q", 270, 60));
   assert.deepEqual(places(plan(row, [add("n1", { group: "g1", near: "p1" })])), [[235, 80]]);

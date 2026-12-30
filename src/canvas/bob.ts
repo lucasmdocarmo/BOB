@@ -4,21 +4,27 @@ import { flushSync } from "react-dom";
 import type { Design } from "../api/types.ts";
 import { NOTE } from "../challenge/notes.ts";
 import { isWritten } from "../challenge/stages.ts";
+import { thereOn, type Drawings } from "../pieces/answer.ts";
 import { shiftsFor, thingsIn, type How } from "../pieces/align.ts";
-import { bobOf, boxOf, enclosing, isNewer, isPlaced, noteOf, roleOf, withoutNotes, type Box, type El, type Point, type Shown } from "../pieces/bob.ts";
+import { bobOf, boxOf, drawnPoints, enclosing, isNewer, isPlaced, noteOf, roleOf, withoutNotes, type Box, type El, type Point, type Shown } from "../pieces/bob.ts";
 import { STEP, clickSpot } from "../palette/dock.ts";
+import { commentsOn, saidBeside, withoutComments } from "../pieces/comment.ts";
 import { designOf, namesOf } from "../pieces/design.ts";
+import { colouredByKind, familiesOn, hasUncoloured, type Family } from "../pieces/family.ts";
 import { isFlip, keyFor } from "../pieces/keys.ts";
 import { LOOKS, inkFor, lookOf, type Look } from "../pieces/look.ts";
 import { changed, type Change } from "../pieces/marks.ts";
 import { pressed } from "../pieces/nesting.ts";
 import { PIECE } from "../pieces/piece.ts";
 import { planned, type Offered, type Step } from "../pieces/propose.ts";
-import { aroundMarks, marksOf, type Mark } from "../pieces/proposed.ts";
+import { aroundMarks, marksAt, marksOf, type Mark } from "../pieces/proposed.ts";
+import { clearedOf, keptOf, type Settled } from "../pieces/clear.ts";
 import { placeOf, type Side } from "../pieces/reach.ts";
 import type { Removal } from "../pieces/remove.ts";
 import { isOwn, ledTo, selectedOf, type Selected } from "../pieces/select.ts";
 import { STYLES } from "../pieces/style.ts";
+import { answeringFor } from "./answering.ts";
+import { commented, withComments } from "./comments.ts";
 import { correctionsFor, type Pointer } from "./corrections.ts";
 import { CaptureUpdateAction, hashElementsVersion, newElementWith, press, settle, viewportCoordsToSceneCoords, type Editor, type PointerDownState, type Report } from "./editor.ts";
 import { NOTHING_SELECTED, chosen, described, isBusy, isForWords, make, measure, penOf, reachOf, samePlace, selecting, shownOn, wrapped, type Elements, type New, type State } from "./elements.ts";
@@ -30,20 +36,23 @@ import { menuOn } from "./menu.ts";
 import { movedBy } from "./moving.ts";
 import { noted, refitted } from "./notes.ts";
 import { isPanelShown } from "./panelShown.ts";
-import { applied, hasRightAngles } from "./proposing.ts";
+import { applied, hasRightAngles, type Applied } from "./proposing.ts";
 import { removingFor } from "./removing.ts";
 import { groupAt } from "./resizing.ts";
 import { inTextField } from "./scene.ts";
 
-/** What a proposal comes to on the board as it is now: its steps, how many of its changes no step does, and the marks for the steps. */
-export type Proposed = { steps: readonly Step[]; gone: number; marks: readonly Mark[] };
+/** What a proposal comes to on the board as it is now: its steps, how many of its changes no step does, the marks for the steps, and how many comments come with them. */
+export type Proposed = { steps: readonly Step[]; gone: number; marks: readonly Mark[]; comments: number };
 
 /**
  * What BOB's own parts of the screen show. A new object whenever one of these changes. `align` is how many of the selected things
  * can be lined up. `lit` holds the elements that a ring lies around, `proposed` the proposal that is marked on the board, and
- * `pointed` the places of the changes in it whose marks stand out.
+ * `pointed` the places of the changes in it whose marks stand out. `families` are those whose colours are on the board, and `isPlain`
+ * is whether a piece from before there were colours is there, for `colourByKind`. `comments` says whether some are
+ * on the board, for `comments`. `spot` has what stays bright while a step is taught, null for all. `glow` holds the
+ * elements that the explanation in the chat names.
  */
-export type View = { look: Look; style: Shown; selected: Selected; align: number; ask: Removal["ask"]; naming: string | null; tool: string; lit: readonly string[]; proposed: Proposed | null; pointed: readonly number[] };
+export type View = { look: Look; style: Shown; families: readonly Family[]; isPlain: boolean; selected: Selected; align: number; ask: Removal["ask"]; naming: string | null; tool: string; lit: readonly string[]; proposed: Proposed | null; pointed: readonly number[]; spot: readonly string[] | null; comments: ReturnType<typeof commentsOn>; glow: readonly string[] };
 
 export type Bob = {
   view(): View;
@@ -108,6 +117,8 @@ export type Bob = {
   look(look: Look): void;
   /** Has the whole board drawn by hand, or with icons. */
   show(to: Shown): void;
+  /** Gives the pieces from before there were families their colours, and strong lines. False, and no step, when there is none. */
+  colourByKind(): boolean;
   /** Has one piece look like this, whatever the board does; or like the board again, when it does that already. */
   showAlone(owner: string, to: Shown): void;
   /** What Cmd+Z does on the drawing, and what Shift+Cmd+Z does. */
@@ -127,6 +138,21 @@ export type Bob = {
   watchDrawing(changed: () => void): () => void;
   /** A ring around each of these, in BOB's own layer and never in the drawing. None for []. */
   light(elements: readonly string[]): void;
+  /** Lights these softly, in BOB's own layer and never in the drawing, until it is told otherwise. Nothing moves by it. None for []. */
+  glow(elements: readonly string[]): void;
+  /**
+   * Dims all but these for a step of "Teach Me", in BOB's own layer and never in the drawing, and brings them into view beside the
+   * window that teaches. What is selected is let go of with the first one. None is dimmed for null, nor when none of them is there.
+   */
+  spotlight(elements: readonly string[] | null): void;
+  /** Remembers what of the board is in view. What it gives brings that back, unless anybody but `spotlight` has moved the view since. */
+  holdView(): () => void;
+  /** The way of an arrow in the window's pixels, from where it begins. Null for what is no arrow on the board. */
+  wayOf(element: string): Point[] | null;
+  /** The box around these in the window's pixels, or null when none is on the board. */
+  areaOf(elements: readonly string[]): Area | null;
+  /** The element that has this key of a lesson: a piece, or an arrow by the keys of both its ends in either order. */
+  ofLesson(key: string): string | null;
   /** Selects what an element stands for, and scrolls so that it shows beside what lies over the canvas. False when it is gone. */
   goTo(element: string): boolean;
   /**
@@ -138,8 +164,13 @@ export type Bob = {
   wouldBe(shown: Previewed): Proposed;
   /** Has the marks of these changes stand out, by their places in the whole proposal. None for [], and when the marks go. */
   point(at: readonly number[]): void;
-  /** Brings the marks into view beside what lies over the canvas, zoomed out if they need it. No step for undo, and nothing is selected. */
-  goToMarks(): void;
+  /**
+   * Brings the marks into view beside what lies over the canvas, zoomed out if they need it. With `places` those of these changes at least,
+   * and nothing moves when they are seen already. No step for undo, and nothing is selected.
+   */
+  goToMarks(places?: readonly number[]): void;
+  /** Whether the marks of these changes are in view now. */
+  seesMarks(places: readonly number[]): boolean;
   /**
    * Whether a canvas that is so wide, with so much of it covered, has the width for this: for something on the board as it is
    * zoomed, or for marks, for which it can be zoomed out.
@@ -153,39 +184,59 @@ export type Bob = {
    * board, which it would break off: ask again then. False too for a stage without a note, and for no words.
    */
   note(stage: number, text: string): boolean;
+  /** Whether the learner is drawing, dragging or typing on the board, or has something in hand there. */
+  isInUse(): boolean;
   /**
    * Does what is marked, as one step for undo, and takes the marks away. The new things are selected then, and in view: the
    * board is zoomed out for them if it must be. False, and no step, when nothing of it is left on the board to do, or nothing is
-   * marked; and when Excalidraw finds no way for one of the arrows. The learner has been told that then, and the marks stay.
+   * marked; when a step of "Teach Me" hid the marks, which come back then; and when Excalidraw finds no way for one of the arrows. The learner has been told that then, and the marks stay.
    */
   apply(): boolean;
-  /** Draws a design on an empty board, right of the notes, as one step for undo, and shows all of it. False when something is there already, or as for `apply`. */
-  draw(steps: readonly Step[]): boolean;
+  /**
+   * Puts the lesson's answer to a stage on the board, as one step for undo, selects what is new and shows it. The design of a lesson
+   * is there once: a stage adds what is not there yet, and nothing of the learner's changes, nor what they changed of the lesson's.
+   * On an empty board it lies right of the notes. Else it lies right of everything, in a group of its own that grows with it. When
+   * nothing is to add it is only selected and shown, without a step. False as for `apply`.
+   */
+  drawAnswer(stage: number, drawings: Drawings): boolean;
+  /** Whether the learner has put the answer of this stage there, and something of it is left. */
+  hasAnswer(stage: number): boolean;
+  /** Whether all that this stage would draw is there, whichever stage has drawn it. */
+  isDrawn(stage: number, drawings: Drawings): boolean;
+  /** Whether a written stage has its note. */
+  hasNote(stage: number): boolean;
+  /** Shows all comments of BOB's, or hides them. No step for undo: nothing of the drawing is another one. */
+  comments(shown: boolean): void;
 };
 
 /** A proposal or what is left of one, and which element each id in it stands for. */
-export type Previewed = { proposal: Offered; parts: Readonly<Record<string, string>> };
+export type Previewed = { proposal: Offered; parts: Readonly<Record<string, string>>; solves?: number | undefined };
 
+/** What the learner reads who applies changes whose marks a step of "Teach Me" has hidden. */
+const UNSEEN = "These changes are marked on the board now. Look at them, then press Apply again.";
 /** What the learner reads when Excalidraw finds no way for an arrow of a proposal. */
 const NOT_APPLIED = "The changes could not be applied. Nothing on the board has changed. Move things a little apart and press Apply again.";
 /** The board is zoomed out for what is new so far at most: the letters of a piece's name are 9 pixels high then. */
 const LEAST_ZOOM = 9 / PIECE.font;
+/** While a step is taught all of its parts are to be seen at once, and the window beside them has their names in its own size. */
+const LEAST_TAUGHT = 7 / PIECE.font;
 
 /** A selection on a drawing, by which BOB knows what it has worked out already. */
 type Looked = { ids: State["selectedElementIds"]; version: number };
 
-type Pen = { currentItemRoughness: number; currentItemFontFamily: number };
+type Pen = { currentItemRoughness: number; currentItemStrokeWidth: number; currentItemFontFamily: number };
 /** The pen for a board that shows its pieces so. It follows, but for what was picked by hand. */
 function penFor(shown: Shown, now: Pen): Pen {
   const [is, was] = [STYLES[shown], STYLES[shown === "drawn" ? "icon" : "drawn"]];
   return {
     currentItemRoughness: now.currentItemRoughness === was.roughness ? is.roughness : now.currentItemRoughness,
+    currentItemStrokeWidth: now.currentItemStrokeWidth === was.strokeWidth ? is.strokeWidth : now.currentItemStrokeWidth,
     currentItemFontFamily: now.currentItemFontFamily === was.fontFamily ? is.fontFamily : now.currentItemFontFamily,
   };
 }
 
 export function bobFor(editor: Editor): Bob {
-  let view: View = { look: "dark", style: "drawn", selected: { what: "nothing", bob: false }, align: 0, ask: null, naming: null, tool: "selection", lit: [], proposed: null, pointed: [] };
+  let view: View = { look: "dark", style: "drawn", families: [], isPlain: false, selected: { what: "nothing", bob: false }, align: 0, ask: null, naming: null, tool: "selection", lit: [], proposed: null, pointed: [], spot: null, comments: "none", glow: [] };
   let isHeld = false;
   const watching = new Set<() => void>();
   const show = (now: Partial<View>) => {
@@ -326,25 +377,46 @@ export function bobFor(editor: Editor): Bob {
     if (!dragging) looked = { ids: state.selectedElementIds, version };
     // An undo can take away what is being named. A redo must not open the field again.
     const naming = view.naming !== null && elements.some((e) => !e.isDeleted && bobOf(e)?.owner === view.naming) ? view.naming : null;
-    show({ tool: state.activeTool.type, selected, align, naming, proposed: proposedOn(elements, state, version) });
+    const colours = isKnown ? {} : corrections.safely<Partial<Pick<View, "families" | "isPlain">>>(() => ({ families: familiesOn(elements), isPlain: hasUncoloured(elements) }), {});
+    const comments = isKnown ? view.comments : corrections.safely(() => commentsOn(elements), "none");
+    show({ tool: state.activeTool.type, selected, align, naming, ...colours, comments, proposed: proposedOn(elements, state, version) });
   };
 
-  const wouldBe = ({ proposal, parts }: Previewed, elements: Elements, isSquare: boolean): Proposed => {
+  /**
+   * The steps of a proposal on this drawing, put in order. The marks and "Apply" both go by these, so that all comes where it was marked.
+   * With `last` they stay as they were put in order then.
+   */
+  const stepsOf = ({ proposal, parts }: Previewed, elements: Elements, isSquare: boolean, last?: Settled) => {
     const shown = shownOn(elements, editor.getAppState());
-    const { steps, gone } = planned(proposal, parts, elements, measure, shown);
-    return { steps, gone, marks: marksOf(steps, elements, measure, isSquare, shown) };
+    const { steps: plan, comments: all = [], ...rest } = planned(proposal, parts, elements, measure, shown);
+    // One that is there already is nothing to do, unless something else changes with it.
+    const said = plan.length === 0 ? saidBeside(elements) : null;
+    const comments = all.filter(({ of, text }) => said?.get(of) !== text);
+    // By itself: when this fails they still go as each of them would alone.
+    const steps = corrections.safely(() => (last ? keptOf(last, plan, elements) : clearedOf(plan, withoutComments(elements), measure, isSquare, shown)), plan);
+    return { ...rest, comments, plan, steps, shown };
+  };
+  const wouldBe = (what: Previewed, elements: Elements, isSquare: boolean, last?: Settled) => {
+    const { steps, gone, comments, shown, plan } = stepsOf(what, elements, isSquare, last);
+    return { plan, steps, gone, comments: comments.length, marks: marksOf(steps, elements, measure, isSquare, shown) };
   };
   /** The proposal that is marked, and the drawing and the pen for which `view().proposed` was worked out. */
-  let previewed: { what: Previewed; for: string | null } | null = null;
+  let previewed: { what: Previewed; for: string | null; last?: Settled; isKept?: boolean } | null = null;
   const proposedOn = (elements: Elements, state: State, version: number): Proposed | null => {
     if (!previewed) return null;
     const isSquare = hasRightAngles(state);
     const now = `${version}:${isSquare}`;
-    if (previewed.for === now) return view.proposed;
-    previewed.for = now;
-    const { what } = previewed;
+    // Nothing is put in order anew while the pointer is down: that takes too long for each move, and the marks would jump.
+    const last = state.cursorButton === "down" ? previewed.last : undefined;
+    if (previewed.for === now && (last || !previewed.isKept)) return view.proposed;
+    const own = Object.assign(previewed, { for: now, isKept: last !== undefined });
     // By itself: when this fails, everything else that shows still goes by the drawing.
-    return corrections.safely(() => wouldBe(what, elements, isSquare), null);
+    return corrections.safely(() => {
+      const { plan, ...proposed } = wouldBe(own.what, elements, isSquare, last);
+      // Excalidraw changes what is dragged in place.
+      if (!last) own.last = { planned: plan, steps: proposed.steps, all: elements.map((e) => ({ ...e })) };
+      return proposed;
+    }, null);
   };
   const preview = (what: Previewed | null) => {
     previewed = what && { what, for: null };
@@ -385,15 +457,17 @@ export function bobFor(editor: Editor): Bob {
   };
   /**
    * The part of Excalidraw's state that has this box in view, beside what lies over the canvas. Nothing when it shows already.
-   * `whole`: a box that is too large for that is zoomed out too, as far as a piece's name can still be read.
+   * `whole`: a box that is too large for that is zoomed out too, as far as a piece's name can still be read. `beside` is a window over
+   * the canvas that counts in place of the free palette.
    */
-  const showing = (box: Omit<Box, "id">, state: State, whole = false) => {
+  const showing = (box: Omit<Box, "id">, state: State, whole = false, beside: Area | null = null, least = LEAST_ZOOM) => {
     if (!isPlaced(box)) return null;
     const { scrollX, scrollY, zoom } = state;
     const view = { scrollX, scrollY, zoom: zoom.value };
-    const [room, free] = roomIn(state);
+    const [room, palette] = roomIn(state);
+    const free = beside ?? palette;
     if (!whole) return scrollFor(box, view, room, free);
-    const to = showAll(box, view, room, free, LEAST_ZOOM);
+    const to = showAll(box, view, room, free, least);
     return to && { ...to, zoom: { value: to.zoom } };
   };
 
@@ -418,11 +492,82 @@ export function bobFor(editor: Editor): Bob {
     const box = isMarks ? aroundMarks(what, measure, farthest(state)) : placeOf(what, editor.getSceneElements());
     return !box || !isPlaced(box) || hasWidthFor(box, isMarks ? farthest(state) : state.zoom.value, ...roomIn(state, on));
   };
-  const goToMarks = (): void => {
-    const state = editor.getAppState();
-    const box = view.proposed && aroundMarks(view.proposed.marks, measure, farthest(state));
-    const to = box && showing(box, state, true);
+  /** All that is marked, or the marks of the changes at these places. */
+  const aroundAt = (places?: readonly number[]) => view.proposed && aroundMarks(places ? marksAt(view.proposed, places) : view.proposed.marks, measure, farthest(editor.getAppState()));
+  const showMarks = (places?: readonly number[]): void => {
+    const box = aroundAt(places);
+    const to = box && showing(box, editor.getAppState(), true);
     if (to) editor.updateScene({ appState: to as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const seesMarks = (places: readonly number[]): boolean => {
+    const box = aroundAt(places);
+    // Under a document that has all the place nothing is seen, wherever it lies.
+    return box !== null && document.querySelector(".document.full") === null && showing(box, editor.getAppState()) === null;
+  };
+  /** The marks are away while a step is taught. This takes its light off the board for them, until the next step. True when they were away. */
+  const uncover = (): boolean => {
+    if (!view.spot || !view.proposed?.marks.length) return false;
+    show({ spot: null });
+    return true;
+  };
+  const goToMarks = (places?: readonly number[]): void => {
+    uncover();
+    if (places && seesMarks(places)) return;
+    // All of them together say the most. What does not come into view by that is gone to by itself.
+    showMarks();
+    if (places) showMarks(places);
+  };
+
+  /** The window that teaches, src/teach/Teach.tsx. */
+  const TEACHES = ".teach";
+  const placed = (ids: readonly string[]): Omit<Box, "id"> | null => {
+    const elements = editor.getSceneElements();
+    const boxes = ids.map((id) => placeOf(id, elements)).filter((box) => box !== null && isPlaced(box)) as Omit<Box, "id">[];
+    return boxes.length > 0 ? enclosing(boxes) : null;
+  };
+  const viewOf = ({ scrollX, scrollY, zoom }: Pick<State, "scrollX" | "scrollY" | "zoom">) => `${scrollX} ${scrollY} ${zoom.value}`;
+  /** The views since it was held that are not the learner's. More than one: until React has drawn the board it still tells the one before. */
+  let ours = new Set<string>();
+  let isTheirs = false;
+  const holdView = () => {
+    const { scrollX, scrollY, zoom } = editor.getAppState();
+    const mine = (ours = new Set([viewOf({ scrollX, scrollY, zoom })]));
+    isTheirs = false;
+    return () =>
+      corrections.safely(() => {
+        const state = editor.getAppState();
+        if (mine !== ours || isTheirs || !ours.has(viewOf(state)) || isHeld || isBusy(state)) return;
+        editor.updateScene({ appState: { scrollX, scrollY, zoom } as never, captureUpdate: CaptureUpdateAction.NEVER });
+      }, undefined);
+  };
+  const spotlight = (ids: readonly string[] | null): void => {
+    const isFirst = view.spot === null;
+    show({ spot: ids && [...new Set(ids)] });
+    const state = editor.getAppState();
+    const box = ids && placed(ids);
+    // Whoever draws or types meanwhile is not to lose their place.
+    if (!box || isHeld || isBusy(state)) return;
+    const to = { ...(isFirst && chosen(state).size > 0 && NOTHING_SELECTED), ...showing(box, state, true, over(TEACHES, state), LEAST_TAUGHT) };
+    if (!ours.has(viewOf(state))) isTheirs = true;
+    ours.add(viewOf({ ...state, ...(to as object) }));
+    if (Object.keys(to).length > 0) editor.updateScene({ appState: to as never, captureUpdate: CaptureUpdateAction.NEVER });
+  };
+  const wayOf = (element: string): Point[] | null => {
+    const arrow = editor.getSceneElements().find((e) => e.id === element);
+    if (!arrow || !isArrow(arrow)) return null;
+    const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = editor.getAppState();
+    return drawnPoints(arrow).map(([x, y]) => [(x + scrollX) * zoom.value + offsetLeft, (y + scrollY) * zoom.value + offsetTop]);
+  };
+  const areaOf = (ids: readonly string[]): Area | null => {
+    const box = placed(ids);
+    if (!box) return null;
+    const { scrollX, scrollY, zoom, offsetLeft, offsetTop } = editor.getAppState();
+    const [left, top] = [(box.x + scrollX) * zoom.value + offsetLeft, (box.y + scrollY) * zoom.value + offsetTop];
+    return { left, top, right: left + box.width * zoom.value, bottom: top + box.height * zoom.value };
+  };
+  const ofLesson = (key: string): string | null => {
+    const { pieces, arrows } = thereOn(editor.getSceneElements());
+    return (pieces.get(key) ?? arrows.get(key) ?? arrows.get(key.split(" ").reverse().join(" ")))?.id ?? null;
   };
 
   const change = (owner: string, to: Change): void => {
@@ -440,58 +585,58 @@ export function bobFor(editor: Editor): Bob {
 
   const apply = (): boolean => {
     if (!previewed) return false;
-    const { proposal, parts } = previewed.what;
+    const { what } = previewed;
+    // Nothing is applied that cannot be seen.
+    if (uncover()) {
+      showMarks();
+      editor.setToast({ message: UNSEEN, closable: true });
+      return false;
+    }
     comeBack();
     const all = editor.getSceneElementsIncludingDeleted();
     // Anew: ending what was half done can have changed the drawing.
-    const { steps } = planned(proposal, parts, all, measure, shownOn(all, editor.getAppState()));
-    if (steps.length === 0 || !carryOut(all, steps)) return false;
+    const state = editor.getAppState();
+    const { steps, comments, shown } = stepsOf(what, all, hasRightAngles(state));
+    if (steps.length + comments.length === 0 || !carryOut(all, steps, NOT_APPLIED, (done) => commented(done, comments, { look: lookOf(state.viewBackgroundColor), shown, stage: what.solves }))) return false;
     preview(null);
     return true;
   };
-  /** Does all these steps as one for undo. False, and the learner is told, when Excalidraw finds no way for an arrow. */
-  const carryOut = (all: Elements, steps: readonly Step[]): boolean => {
-    let done: ReturnType<typeof applied>;
+  /** Selects these, and brings them into view. */
+  const selectingAll = (ids: ReadonlySet<string>, now: Elements) => ({ ...selecting(ids, now), ...showing(enclosing(now.filter((e) => ids.has(e.id)).map(boxOf)), editor.getAppState(), true) });
+  /**
+   * Does all these steps as one for undo. False, and the learner reads `why`, when Excalidraw finds no way for an arrow. `finish` can
+   * change what is done, and add to it, before the rules have been over it.
+   */
+  const carryOut = (all: Elements, steps: readonly Step[], why: string, finish: (done: Applied) => Applied = (done) => done): boolean => {
+    let made: Applied;
     try {
-      done = applied(editor, all, steps);
+      made = applied(editor, all, steps);
     } catch (e) {
       // No rule has failed, and nothing is torn apart. The marks stay, for another try once the learner has moved something.
       console.warn("A proposal could not be applied.", e);
-      editor.setToast({ message: NOT_APPLIED, closable: true });
+      editor.setToast({ message: why, closable: true });
       return false;
     }
+    const done = finish(made);
     const come = new Set(done.come.map((e) => e.id));
     step(
       () => done.elements,
       // As they lie once the rules have been over them.
       (now) => {
         const fresh = now.filter((e) => come.has(e.id));
-        const [only, ...more] = fresh;
+        const [only, ...others] = fresh;
         if (!only) return NOTHING_SELECTED;
-        const selection = more.length === 0 && isArrow(only) ? selectingArrow(only, now) : selecting(come, now);
-        return { ...selection, ...showing(enclosing(fresh.map(boxOf)), editor.getAppState(), true) };
+        const all = selectingAll(come, now);
+        return others.length === 0 && isArrow(only) ? { ...all, ...selectingArrow(only, now) } : all;
       },
     );
     return true;
   };
   const isEmpty = (): boolean => withoutNotes(editor.getSceneElements()).length === 0;
-  /** The steps that draw a design, with all of it right of the notes, if there are any. */
-  const besideNotes = (steps: readonly Step[]): readonly Step[] => {
-    const notes = editor.getSceneElements().filter((e) => noteOf(e) !== undefined).map(boxOf).filter(isPlaced);
-    const shown = shownNow();
-    const corners = steps.flatMap((each): Point[] => {
-      if (each.do !== "add") return [];
-      const { side, above } = reachOf({ piece: each.entry, label: each.label, ...(each.details && { details: each.details }) }, shown);
-      return [[each.x - side, each.y - above]];
-    });
-    if (notes.length === 0 || corners.length === 0) return steps;
-    const taken = enclosing(notes);
-    const by = [taken.x + taken.width + NOTE.gap - Math.min(...corners.map(([x]) => x)), taken.y - Math.min(...corners.map(([, y]) => y))] as const;
-    return steps.map((each) => (each.do === "add" ? { ...each, x: each.x + by[0], y: each.y + by[1] } : each));
-  };
-  const draw = (steps: readonly Step[]): boolean => {
+  const answering = answeringFor({ editor, shownNow, selectingAll, carryOut });
+  const drawAnswer: Bob["drawAnswer"] = (stage, drawings) => {
     comeBack();
-    return isEmpty() && carryOut(editor.getSceneElementsIncludingDeleted(), besideNotes(steps));
+    return answering.draw(stage, drawings);
   };
 
   /** So much lower than the tools a first note begins, in px of the screen: Excalidraw writes a line of help there while the board is empty. */
@@ -676,6 +821,12 @@ export function bobFor(editor: Editor): Bob {
       const elements = corrections.safely(() => refitted(was, ruled), ruled);
       editor.updateScene({ elements, appState: to, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
     },
+    colourByKind: () =>
+      corrections.safely(() => {
+        const next = colouredByKind(editor.getSceneElements(), lookOf(editor.getAppState().viewBackgroundColor));
+        if (next.size) step((all) => all.map((e) => (next.has(e.id) ? newElementWith(e, next.get(e.id) as never) : e)));
+        return next.size > 0;
+      }, false),
     showAlone(owner, to) {
       const isAsBoard = shownOn(editor.getSceneElements().filter((e) => bobOf(e)?.owner !== owner), editor.getAppState()) === to;
       change(owner, { look: { shown: to, alone: !isAsBoard } });
@@ -690,15 +841,38 @@ export function bobFor(editor: Editor): Bob {
     // Excalidraw tells `reported` first, and these after it.
     watchDrawing: (changed) => editor.onChange(changed),
     light: (elements) => show({ lit: [...new Set(elements)] }),
+    glow: (elements) => show({ glow: elements }),
+    spotlight: (elements) => corrections.safely(() => spotlight(elements), undefined),
+    holdView: () => corrections.safely(holdView, () => {}),
+    wayOf: (element) => corrections.safely(() => wayOf(element), null),
+    areaOf: (elements) => corrections.safely(() => areaOf(elements), null),
+    ofLesson: (key) => corrections.safely(() => ofLesson(key), null),
     goTo: (element) => corrections.safely(() => goTo(element), false),
     preview,
-    wouldBe: (what) => corrections.safely(() => wouldBe(what, editor.getSceneElementsIncludingDeleted(), hasRightAngles(editor.getAppState())), { steps: [], gone: 0, marks: [] }),
+    wouldBe: (what) => corrections.safely(() => wouldBe(what, editor.getSceneElementsIncludingDeleted(), hasRightAngles(editor.getAppState())), { plan: [], steps: [], gone: 0, marks: [], comments: 0 }),
     point: (at) => show({ pointed: at }),
     fits: (what, on) => corrections.safely(() => fits(what, on), true),
     isEmpty,
-    goToMarks: () => corrections.safely(goToMarks, undefined),
+    seesMarks: (places) => corrections.safely(() => seesMarks(places), false),
+    goToMarks: (places) => corrections.safely(() => goToMarks(places), undefined),
     apply: () => corrections.safely(apply, false),
-    draw: (steps) => corrections.safely(() => draw(steps), false),
+    drawAnswer: (stage, drawings) => corrections.safely(() => drawAnswer(stage, drawings), false),
+    hasAnswer: (stage) => corrections.safely(() => answering.has(stage), false),
+    isDrawn: (stage, drawings) => corrections.safely(() => answering.isWhole(stage, drawings), false),
+    isInUse: () => corrections.safely(() => isHeld || isBusy(editor.getAppState()), false),
+    hasNote: (stage) => corrections.safely(() => editor.getSceneElements().some((e) => noteOf(e) === stage), false),
     note: (stage, text) => corrections.safely(() => note(stage, text), false),
+    comments: (shown) => corrections.safely(() => {
+      corrections.touched();
+      finish();
+      const [all, state] = [editor.getSceneElementsIncludingDeleted(), editor.getAppState()];
+      const next = withComments(all, shown);
+      if (next === all) return;
+      const elements = corrections.ruled(next, state);
+      // What cannot be seen is not selected.
+      const seen = new Set([...chosen(state)].filter((id) => next.find((e) => e.id === id)?.locked !== true));
+      const appState = shown || seen.size === chosen(state).size ? {} : selecting(seen, elements);
+      editor.updateScene({ elements, appState: appState as never, captureUpdate: CaptureUpdateAction.NEVER });
+    }, undefined),
   };
 }

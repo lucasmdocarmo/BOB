@@ -22,9 +22,9 @@ const LEAST = 240;
 const between = (at: number, low: number, high: number) => Math.max(low, Math.min(at, high));
 
 /** A spot moved as little as it takes for the palette to be whole on the canvas. */
-const kept = ({ left, top }: Spot, { width, height }: Canvas): Spot => ({
+const kept = ({ left, top }: Spot, { width, height }: Canvas, above = 0): Spot => ({
   left: between(left, 0, width - WIDTH),
-  top: between(top, 0, height - BELOW - LEAST),
+  top: between(top, above, height - BELOW - LEAST),
 });
 
 /** Where the palette stays when it is let go of with its top left corner here, which may be off the canvas. */
@@ -35,9 +35,9 @@ export function landing(spot: Spot, canvas: Canvas): Place {
   return { dock: "free", x: left / canvas.width, y: top / canvas.height };
 }
 
-/** Where a free palette shows on a canvas of this size, and how high it may be there. */
-export function freeAt({ x, y }: { x: number; y: number }, canvas: Canvas): Spot & { most: number } {
-  const spot = kept({ left: x * canvas.width, top: y * canvas.height }, canvas);
+/** Where a free palette shows on a canvas of this size, and how high it may be there. `above` is what the tools take where there is no room beside them. */
+export function freeAt({ x, y }: { x: number; y: number }, canvas: Canvas, above = 0): Spot & { most: number } {
+  const spot = kept({ left: x * canvas.width, top: y * canvas.height }, canvas, above);
   return { ...spot, most: Math.max(0, canvas.height - BELOW - spot.top) };
 }
 

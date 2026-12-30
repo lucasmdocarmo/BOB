@@ -1,7 +1,7 @@
 //! One command for each core function. Each runs off the main thread, takes the library and at most one more
 //! argument, named `ask`, and gives the core's answer or its sentence of failure.
 
-use bob_core::{Board, BoardSave, BoardSummary, Result, SaveBoard, VersionContent, VersionSummary, now};
+use bob_core::{Board, BoardSave, BoardSummary, Result, SaveBoard, VersionSummary, now};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
@@ -72,11 +72,6 @@ pub fn save_board(library: State<Library>, ask: SaveBoard) -> Result<BoardSave> 
 #[tauri::command(async)]
 pub fn board_versions(library: State<Library>, ask: VersionsOf) -> Result<Vec<VersionSummary>> {
     library.with(|db| db.board_versions(&ask.board_id))
-}
-
-#[tauri::command(async)]
-pub fn board_version(library: State<Library>, ask: OneVersion) -> Result<VersionContent> {
-    library.with(|db| db.board_version(&ask.board_id, &ask.version_id))
 }
 
 #[tauri::command(async)]

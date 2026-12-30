@@ -1,14 +1,16 @@
 /* The chat with Claude: at the right of the canvas, or over it in a window that has no room for both (see chat/shown.ts). */
-.chat { position: relative; order: 1; flex: none; display: flex; flex-direction: column; width: 340px; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.chat { position: relative; order: 1; flex: none; display: flex; flex-direction: column; width: var(--chat, 340px); min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
 /* It has the focus only so that the drawing has not. */
 .chat:focus-visible { outline: none; }
-/* Under the question asked on leaving, as Earlier versions. */
+/* Under the question asked on leaving. */
 .chat.over { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; }
 
 /* In BOB Dev, over all of the chat: what it says were recorded once. */
 .recorded { flex: none; margin: 0; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--raise); font-size: 14px; font-weight: 600; }
 
-.talk { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 12px 12px; overflow-wrap: anywhere; }
+/* What a screen reader alone hears stands in it with `position: absolute`. It scrolls with the talk only when the talk is what it is
+   placed in; else it makes the whole page as high as all that was ever said. */
+.talk { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 12px 12px; overflow-wrap: anywhere; }
 /* The panel would cut the ring off. */
 .talk:focus-visible, .talk :is(pre, .table):focus-visible { outline-offset: -2px; }
 .question { width: fit-content; max-width: 88%; margin: 12px 0 12px auto; padding: 7px 11px; border-radius: 12px 12px 3px 12px; background: var(--raise); white-space: pre-wrap; }
@@ -32,6 +34,8 @@
 .proposed .ticks li:is(:hover, :focus-within) { background: var(--raise); }
 .proposed .ticks label { display: flex; align-items: flex-start; gap: 8px; }
 .proposed .ticks input { flex: none; width: 14px; height: 14px; margin: .2em 0 0; accent-color: var(--fill); }
+.proposed .ticks .goes { cursor: pointer; }
+.proposed .ticks .goes:hover { text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 3px; }
 .proposed .ticks li > div { margin-left: 22px; }
 .proposed .ticks .off label { color: var(--soft); }
 .proposed .does { display: block; }
@@ -44,6 +48,10 @@
 .verdict { margin: 10px 0 6px; }
 .verdict p { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 600; }
 .verdict .btn { margin-top: 8px; text-align: left; }
+
+/* A way on that is no button: it stands under what most learners want next. */
+.link { margin: 0; padding: 0; border: 0; border-radius: 3px; background: none; font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: var(--ink); }
 
 /* An answer. */
 .answer > :first-child { margin-top: 0; }
@@ -61,6 +69,8 @@
 .answer th { color: var(--soft); font-weight: 600; }
 .answer td { border-top: 1px solid var(--line); }
 /* A part of the board that is named: a button that reads as a word of the sentence. */
+.lit-parts { display: flex; align-items: baseline; gap: 10px; margin: 8px 0 0; padding-left: 9px; border-left: 4px solid color-mix(in srgb, var(--open) 50%, transparent); color: var(--soft); font-size: 12px; }
+.lit-parts > span { min-width: 0; overflow-wrap: anywhere; }
 .part-name { display: inline; max-width: 100%; margin: 0; padding: 0 1px; border: 0; border-radius: 3px; background: none; font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: var(--soft); text-underline-offset: 3px; }
 .part-name:hover, .part-name:focus-visible { background: var(--raise); text-decoration-color: var(--ink); }
 
@@ -82,9 +92,9 @@
 .asking textarea { display: block; max-height: 22vh; overflow: auto; overscroll-behavior: contain; }
 /* What the learner would do, before Claude solves a stage: above the box, and set apart from it. */
 .asking .guess { margin: 0 0 12px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
-.guess .acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.guess .btn { padding: 4px 6px; }
-.guess [aria-disabled="true"] { cursor: default; opacity: .5; }
+.guess .presses { margin-top: 8px; }
+.guess .why-not { margin: 8px 0 0; }
+.guess .why-not:empty { margin: 0; }
 .asking .waits { margin: 8px 0 0; }
 .asking .under { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
 /* One place for both: the pickers, and Stop while an answer comes. */

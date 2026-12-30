@@ -7,7 +7,7 @@ import { LOOKS } from "../pieces/look.ts";
 import { AGAIN } from "../board/useNotes.ts";
 import { during, inApp, inTurn, until, type App } from "./challenge.ts";
 import { twelve } from "./drawn.ts";
-import { WIDE, answered, canAsk, openEmpty, sent } from "./finish.ts";
+import { WIDE, answered, canAsk, change, openEmpty, sent } from "./finish.ts";
 import { wait } from "./hand.ts";
 import { live, picture, stored, type Bench, type Scenario } from "./scenarios.ts";
 
@@ -179,7 +179,7 @@ const waiting: Scenario = async ({ fresh, check }) => {
   check(`two undos bring the first look back: ${b.changes() - saved} changes`, picture(b) === before);
   b.bob.look("dark");
   await b.hand.quiet();
-  check(`on a dark board its words are light: ${fonts()}`, fonts() === `8 1 ${LOOKS.dark.ink}`);
+  check(`on a dark board its words are light: ${fonts()}`, fonts() === `8 2 ${LOOKS.dark.ink}`);
   b.bob.note(4, noteText(4, SAID));
   await b.hand.quiet();
   check(`and so are those of a new one: ${words(b, note(b, 4))?.strokeColor}`, words(b, note(b, 4))?.strokeColor === LOOKS.dark.ink && b.wrong().length === 0);
@@ -193,7 +193,7 @@ const alone: Scenario = async ({ fresh, check }) => {
   await b.hand.quiet();
   check(`with two notes the board is still empty for a design: ${notes(b).length}`, notes(b).length === 2 && b.bob.isEmpty());
   const add = (key: string, x: number, by: number) => ({ do: "add" as const, key, entry: "service", label: `Service ${key}`, x, y: 0, inside: null, outside: null, by });
-  const isDone = b.bob.draw([add("a", 0, 0), add("b", 260, 1), { do: "connect", from: "a", to: "b", label: "reads", later: false, by: 2 }]);
+  const isDone = b.bob.drawAnswer(6, () => [add("a", 0, 0), add("b", 260, 1), { do: "connect", from: "a", to: "b", label: "reads", later: false, by: 2 }]);
   await b.hand.quiet();
   const design = live(b).filter((e) => noteOf(e) === undefined && !notes(b).some(({ id }) => id === e.containerId));
   const right = Math.max(...notes(b).map((e) => e.x + e.width));
@@ -244,7 +244,7 @@ const judged: Scenario = async ({ check }) => {
     await answered(app);
     await until("new words", () => saysIn(b, 1).endsWith("first"));
     check("in the Document view the learner stays in the field", app.focused() === app.field());
-    await app.stage("Core entities");
+    await app.stage("Core Entities");
     await app.press(app.field()!);
     await app.type("Post, Reader");
     await submit(app);
@@ -254,7 +254,7 @@ const judged: Scenario = async ({ check }) => {
     check(`both are there when they look: ${notes(b).map(noteOf).join()}`, notes(b).length === 2 && note(b, 3)!.y > note(b, 1)!.y && showsWhole(app, b, 1));
 
     // A stage that is drawn.
-    await app.stage("Data flow");
+    await app.stage("Data Flow");
     await app.press(app.field()!);
     await app.type("Write, then read");
     await submit(app);
@@ -286,6 +286,7 @@ const judged: Scenario = async ({ check }) => {
     check(`BOB draws nothing by itself on a board from before: ${notes(old).map(noteOf).join()}, ${saves(app) - untouched} saves`, notes(old).map(noteOf).join() === "3" && saves(app) === untouched);
     await canAsk(app);
     await app.stage("Requirements");
+    await change(app, " and first");
     await submit(app);
     await answered(app);
     await until("next note", () => note(old, 1));
@@ -456,7 +457,7 @@ const solved: Scenario = async ({ check }) => {
     await app.press(app.field()!);
     await app.type("40 reads a second");
     await app.press(app.button("Solve This Stage"));
-    await app.press(app.button("Skip the guess", ".guess"));
+    await app.press(app.button("Show me the Answer", ".guess"));
     await answered(app);
     await wait(500);
     check("a solution alone makes no note", notes(b).length === 0);

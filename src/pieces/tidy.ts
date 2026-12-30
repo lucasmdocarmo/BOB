@@ -2,16 +2,19 @@
 // says what the rest must look like. `tidy` reads only what is on the board now and never what was there before, so it gives
 // the same answer after an undo, a redo, a paste and a reload. One pass is enough: a tidied board needs nothing.
 import { landOn, toBodies } from "./attach.ts";
-import { bobOf, isNewer, listIn, namedAfter, newerOwner, roleOf, tip, turnedBack, type Bob, type Body, type El, type End, type Group, type Point, type Shown, type Skeleton } from "./bob.ts";
+import { bobOf, boxOf, drawnPoints, isNewer, listIn, namedAfter, newerOwner, roleOf, tip, turnedBack, type Bob, type Body, type El, type End, type Group, type Point, type Shown, type Skeleton } from "./bob.ts";
+import { tidyComments } from "./comment.ts";
+import { familyOf, isFamilyColour, isOfNow, isOpen, repainted, showsFill } from "./family.ts";
 import { followed } from "./follow.ts";
 import { GROUP, lineStyle, tagSkeleton } from "./group.ts";
 import { INKED, groundIn, inkOver } from "./ink.ts";
-import { LOOKS, groupColours, isGroupColour, nameOn, type Look } from "./look.ts";
+import { LOOKS, groupColours, inkFor, isGroupColour, nameOn, type Look } from "./look.ts";
 import { depthsOf, together } from "./nesting.ts";
-import { placeOf, HOLLOW, PIECE, arranged, figureOf, iconSkeleton, isDrawn, isSized, layoutOf, outlineSkeleton, wordsOf, wordsSkeleton, type Measure, type Sizes, type Words } from "./piece.ts";
+import { placeOf, HOLLOW, PIECE, arranged, figureOf, iconSkeleton, isDrawn, isSized, layoutOf, newPaint, outlineShape, outlineSkeleton, wordsOf, wordsSkeleton, type Measure, type Paint, type Sizes, type Words } from "./piece.ts";
 import { wholeAround } from "./reach.ts";
 import { isOwn } from "./select.ts";
 import { STYLES, lettersFor, shownBy, styleOf, styled } from "./style.ts";
+import { runsThrough } from "./ways.ts";
 
 export type Fix =
   /** Plain fields of an element that is there. */
@@ -24,9 +27,9 @@ export type Tidied = { fixes: Fix[]; order: string[] | null };
  * `measure` is asked only for words that are new, and for those whose size is not known: Excalidraw keeps the size of a text
  * with it. `turned`: the look has changed just now, so the drawing's own ink turns too. `empty`: how a board without pieces
  * looks, drawn or with icons. `shown`: the board takes that look just now, with all that is on it. `anew`: the
- * letters have come only now, and all words are measured again.
+ * letters have come only now, and all words are measured again. `refilled`: the outlines whose fill the learner has just changed.
  */
-export type Around = { look: Look; tool: string; iconOf: (body: Body) => string; measure: Measure; turned?: boolean; empty: Shown; shown?: Shown; anew?: boolean };
+export type Around = { look: Look; tool: string; iconOf: (body: Body) => string; measure: Measure; turned?: boolean; empty: Shown; shown?: Shown; anew?: boolean; refilled?: ReadonlySet<string> };
 
 type Role = Bob["role"];
 type Change = Partial<El> & { [more: string]: unknown };
@@ -49,15 +52,25 @@ export function tidy(all: readonly El[], around: Around): Tidied {
   const pieces = identify(draft, groupFor, "body", ["icon", "outline", "caption", "small", "kept"], false);
   const groups = identify(draft, groupFor, "group", ["tag", "title"], around.tool === "eraser");
   sendStrangersOut(draft, [...pieces, ...groups]);
-  const style = around.shown ?? styleOf(all, around.empty);
+  const had = styleOf(all, around.empty);
+  const style = around.shown ?? had;
   for (const piece of pieces) tidyPiece(draft, piece, style, around);
-  if (around.shown || around.anew) restyle(draft, around.shown, around.measure);
+  if (around.shown || around.anew) restyle(draft, around.shown, around.measure, had !== style);
   // The inks come after the arrows: they go by what is attached to what, and by where everything lies.
   tidyArrows(draft);
   turnInk(draft, around);
   tidyGroups(draft, groups, style, around);
+  // Last: they keep clear of everything, and nothing goes by them.
+  tidyComments(draft, { ...around, shown: style });
   tellBothSides(draft);
   return { fixes: draft.fixes(), order: orderOf(draft, pieces, groups) };
+}
+
+/** Only the comments put right, for the end of a move: it is one step with what moved. */
+export function tidiedComments(all: readonly El[], around: Around): Tidied {
+  const draft = draftOf(all);
+  tidyComments(draft, { ...around, shown: styleOf(all, around.empty) });
+  return { fixes: draft.fixes(), order: null };
 }
 
 // --- The board while it is put right ---------------------------------------------------------------------------------
@@ -313,7 +326,8 @@ function tidyPiece(draft: Draft, piece: Unit, style: Shown, { look, iconOf, meas
     }
     sizes[text.role] = id ? draft.get(id) : measure(text.words, text.font, text.family);
   }
-  const layout = arranged(bob, sizes);
+  const paint = drawn ? paintFor(draft, piece, bob, look) : null;
+  const layout = arranged(bob, sizes, paint?.isOpen);
   // The body first: what lies under it goes by its corner.
   fit(draft, piece.id, layout, was, isNew);
   const body = draft.get(piece.id);
@@ -321,7 +335,7 @@ function tidyPiece(draft: Draft, piece: Unit, style: Shown, { look, iconOf, meas
   const { ink } = LOOKS[look];
 
   const place = { ...layout.outline, x: body.x + layout.outline.x, y: body.y + layout.outline.y };
-  if (drawn) tidyOutline(draft, piece, outlineSkeleton(family, bob, place, ink));
+  if (paint) tidyOutline(draft, piece, bob, place, paint);
   else tidyIcon(draft, piece, iconSkeleton(family, place, iconOf(bob)));
 
   for (const text of texts) {
@@ -349,14 +363,34 @@ function tidyIcon(draft: Draft, piece: Unit, skeleton: Skeleton): void {
   else if (!piece.hasNewer) makePart(draft, piece, "icon", skeleton);
 }
 
-/** An element cannot become another type: a piece that was a box and is a cylinder now gets a new outline. */
-function tidyOutline(draft: Draft, piece: Unit, skeleton: Skeleton): void {
+type Painted = { paint: Paint; isOpen: boolean };
+/**
+ * How the outline of a piece is painted: as it is, but that the colours which BOB gave are those of the family that the piece has now,
+ * on the board as it is now. A line from before there were fills stays open: closed it would show a fill that was picked and never
+ * seen. One that takes the place of an outline of another type is closed when that had a fill.
+ */
+function paintFor(draft: Draft, piece: Unit, bob: Body, look: Look): Painted {
   const outline = piece.parts.get("outline");
+  // One that a newer BOB wrote is not to be read: its piece keeps its size.
+  if (!outline) return { paint: newPaint(bob, LOOKS[look].ink), isOpen: piece.hasNewer };
+  const was = draft.get(outline);
+  const { strokeColor, backgroundColor, fillStyle, strokeWidth, roughness, opacity } = was;
+  const paint = { ...repainted({ strokeColor, backgroundColor }, look, familyOf(bob)), fillStyle, strokeWidth, roughness, opacity };
+  const isSame = was.type === outlineShape(bob, was).type;
+  return { paint, isOpen: !isFamilyColour(paint.backgroundColor) && (isSame ? isOpen(was) : !showsFill(was) && !isOfNow(was)) };
+}
+
+/** An element cannot become another type: a piece that was a box and is a cylinder now gets a new outline, painted as the old one was. */
+function tidyOutline(draft: Draft, piece: Unit, bob: Body, place: Parameters<typeof outlineSkeleton>[2], { paint, isOpen: isHollow }: Painted): void {
+  const outline = piece.parts.get("outline");
+  const skeleton = outlineSkeleton({ owner: bob.owner, groupIds: draft.get(piece.id).groupIds }, bob, place, paint, !isHollow);
   const { type, x, y, width, height } = skeleton;
   const strokeStyle = skeleton.strokeStyle as string;
   const points = skeleton.points as El["points"];
+  const roundness = skeleton.roundness as El["roundness"];
   if (outline && draft.get(outline).type === type) {
-    draft.put(outline, { x, y, width, height, strokeStyle, ...(points !== undefined && { points }) });
+    const { strokeColor, backgroundColor } = paint;
+    draft.put(outline, { x, y, width, height, strokeStyle, strokeColor, backgroundColor, ...(points !== undefined && { points }), ...(points !== undefined && !isHollow && { roundness }) });
     return;
   }
   if (outline) draft.put(outline, { isDeleted: true });
@@ -409,11 +443,11 @@ const isCentred = (e: El): boolean => Boolean(e.containerId) || roleOf(e) === "s
 
 /**
  * Gives all that is not a piece the lines and the letters of a look, and measures its words. Without a look it only measures.
- * Words keep their place, their breaks, and a width given by hand. Erased ones too, or an undo would bring them back in the other look.
+ * Words keep their place, their breaks, and a width given by hand. `isTurning`: the board had the other look. Erased ones too, or an undo would bring them back in the other look.
  */
-function restyle(draft: Draft, shown: Shown | undefined, measure: Measure): void {
+function restyle(draft: Draft, shown: Shown | undefined, measure: Measure, isTurning: boolean): void {
   for (const e of draft.now.values()) {
-    const set = shown ? styled(shown, e) : {};
+    const set = shown ? styled(shown, e, isTurning) : {};
     const isText = e.type === "text" && Boolean(e.text);
     if (isText && INKED.has(roleOf(e))) continue;
     // Of a tag's title the rules for groups take care.
@@ -583,7 +617,7 @@ function attachAgain(draft: Draft, arrow: El, box: El): void {
     .filter(({ off }) => Math.abs(off) <= reach || (off < 0 && isFilled(box)))
     .sort((a, b) => Math.abs(a.off) - Math.abs(b.off));
   if (nearest) draft.put(arrow.id, { [BINDING[nearest.end]]: holdAt(box, arrow, nearest.end) });
-  if (other && isLoop(draft, arrow, box)) draft.put(arrow.id, { [BINDING[other.end]]: holdAt(box, arrow, other.end) });
+  if (other && leadsBack(draft, arrow, box)) draft.put(arrow.id, { [BINDING[other.end]]: holdAt(box, arrow, other.end) });
 }
 
 /** Whether an end lies where an arrow button puts it: at the outline of the whole shape that this is a part of. */
@@ -597,7 +631,7 @@ function isAtWhole(draft: Draft, arrow: El, end: End, box: El): boolean {
  * Whether an arrow with both ends free at one box led from it back to it. Otherwise the other end belongs to something that
  * lists the arrow too, erased or not. Excalidraw never holds a straight arrow of two points at one box with both ends.
  */
-function isLoop(draft: Draft, arrow: El, box: El): boolean {
+function leadsBack(draft: Draft, arrow: El, box: El): boolean {
   if (!arrow.elbowed && (arrow.points?.length ?? 0) < 3) return false;
   return ![...draft.now.values()].some((e) => e.id !== box.id && e.boundElements?.some((bound) => bound.id === arrow.id));
 }
@@ -673,7 +707,7 @@ function tellBothSides(draft: Draft): void {
  * only when the look has just changed, because black may have been picked by hand. Erased elements turn then too, or an undo
  * would bring them back in the old ink.
  */
-function turnInk(draft: Draft, { look, turned = false }: Around): void {
+function turnInk(draft: Draft, { look, turned = false, refilled }: Around): void {
   const ofBob = (end: End, arrow: El) => {
     const on = draft.now.get(arrow[BINDING[end]]?.elementId ?? "");
     const role = on && roleOf(on);
@@ -682,7 +716,8 @@ function turnInk(draft: Draft, { look, turned = false }: Around): void {
   const isOfDesign = (e: El | undefined) => e?.type === "arrow" && ENDS.some((end) => ofBob(end, e));
   /** An arrow of the design, or a shape that is there. A free arrow and its label turn with the look only. */
   const holdsWords = (e: El | undefined) => isOfDesign(e) || (e !== undefined && e.type !== "arrow" && !e.isDeleted);
-  const ink = inkOver([...draft.now.values()], look);
+  // An outline that is made anew is what the words of its piece lie on.
+  const ink = inkOver([...draft.now.values(), ...draft.makes.map((made) => ({ ...made, isDeleted: false }) as unknown as El)], look, refilled);
   for (const e of draft.now.values()) {
     if (!e.strokeColor) continue;
     const always = !e.isDeleted && (INKED.has(roleOf(e)) || isOfDesign(e) || (e.type === "text" && holdsWords(draft.now.get(e.containerId ?? ""))));
@@ -690,7 +725,8 @@ function turnInk(draft: Draft, { look, turned = false }: Around): void {
   }
   // A caption that is made anew lies on the same ground as the one that was lost.
   for (const made of draft.makes) {
-    if (!INKED.has(made.customData?.bob.role)) continue;
+    const colour = typeof made.strokeColor === "string" ? made.strokeColor : "";
+    if (!INKED.has(made.customData?.bob.role) || inkFor("light", colour) === inkFor("dark", colour)) continue;
     made.strokeColor = ink({ ...made, width: 0, points: undefined, isDeleted: false, groupIds: made.groupIds ?? [], strokeColor: LOOKS[look].ink });
   }
 }
@@ -700,7 +736,7 @@ function turnInk(draft: Draft, { look, turned = false }: Around): void {
 /**
  * Groups under everything, the larger under the smaller: so an outer one lies under all that it holds. Not by their depths,
  * which hang on this order where copies overlap: the two then changed each other for ever. Then the rest in the order it has,
- * the parts of a piece where its body is.
+ * the parts of a piece where its body is. Last the arrows that a piece would hide with its fill.
  */
 function orderOf(draft: Draft, pieces: readonly Unit[], groups: readonly Unit[]): string[] | null {
   const partOf = (unit: Unit, role: Role) => (unit.hasNewer ? [] : (unit.parts.get(role) ?? []));
@@ -716,14 +752,42 @@ function orderOf(draft: Draft, pieces: readonly Unit[], groups: readonly Unit[])
 
   const placed = new Set([...below, ...[...byBody.values()].flat()]);
   const above = [...draft.now.keys()].flatMap((id) => byBody.get(id) ?? (placed.has(id) ? [] : [id]));
-  const wanted = [...below, ...above];
-
+  const covered = coveredBy(draft, pieces, above);
   // What is made comes last, a title right after its tag. Where an erased element lies does not matter.
   const made = draft.makes.flatMap(({ id, label }) => [id, ...(label ? [(label as { id: string }).id] : [])]);
+  const known = [...below, ...above.filter((id) => !covered.has(id)), ...above.filter((id) => covered.has(id))];
+  // The line of a comment is no part of a piece or a group.
+  const wanted = [...known, ...made.filter((id) => !known.includes(id))];
   const had = [...draft.now.keys(), ...made];
   const shows = (id: string) => draft.now.get(id)?.isDeleted !== true;
   return same(wanted.filter(shows), had.filter(shows)) ? null : wanted;
 }
+
+/** An arrow comes so far into a piece before that hides it: its line is not where it is by a hair. */
+const INTO = 4;
+/** The arrows, with their words, over which a piece with a fill lies. `above` is the order of all but the groups. */
+function coveredBy(draft: Draft, pieces: readonly Unit[], above: readonly string[]): ReadonlySet<string> {
+  const covered = new Set<string>();
+  const at = new Map(above.map((id, n) => [id, n]));
+  const makes = new Map(draft.makes.map((made) => [made.id, made]));
+  const filled = pieces.flatMap(({ id, parts }) => {
+    const outline = parts.get("outline") ?? "";
+    const e = (draft.now.get(outline) ?? makes.get(outline)) as El | undefined;
+    // One from before has never hidden an arrow without the learner's doing: it stays in its order.
+    return e && showsFill(e) && isOfNow(e) ? [{ at: at.get(id)!, box: figureOf(draft.get(id)) }] : [];
+  });
+  if (filled.length === 0) return covered;
+  for (const arrow of draft.now.values()) {
+    if (arrow.type !== "arrow" || arrow.isDeleted || !arrow.points) continue;
+    const words = (arrow.boundElements ?? []).flatMap(({ id, type }) => (type === "text" && draft.now.get(id)?.isDeleted === false ? [draft.get(id)] : []));
+    const [way, first] = [drawnPoints({ ...arrow, points: arrow.points }), at.get(arrow.id)!];
+    const isHidden = filled.some(({ at: over, box }) => (over > first && runsThrough(way, box, -INTO)) || words.some((text) => over > (at.get(text.id) ?? over) && liesIn(boxOf(text), box)));
+    if (isHidden) for (const id of [arrow.id, ...words.map((text) => text.id)]) covered.add(id);
+  }
+  return covered;
+}
+const liesIn = (words: ReturnType<typeof boxOf>, { x, y, width, height }: ReturnType<typeof figureOf>): boolean =>
+  words.x < x + width - INTO && x + INTO < words.x + words.width && words.y < y + height - INTO && y + INTO < words.y + words.height;
 
 // --- For the tests ---------------------------------------------------------------------------------------------------
 

@@ -3,13 +3,17 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { isComposing, keepFocus } from "../canvas/field.ts";
 import { finishTyping, inTextField } from "../canvas/scene.ts";
 import { isAll, isUndo, ownKeys } from "../chat/keys.ts";
+import { verdictWords } from "../chat/words.ts";
 import { settingsWindow } from "../settings/store.ts";
 import { TOO_LONG, tooLong, type OpenAttempt } from "./attempt.ts";
 import { StageButtons, type StageActs } from "./Foot.tsx";
 import { GuideOf, useGuide } from "./Guide.tsx";
 import type { Layout } from "./layout.ts";
+import { Question } from "./Question.tsx";
 import { Mark, ToClaude } from "./StageBar.tsx";
 import { STAGES, isWritten } from "./stages.ts";
+import { markOf } from "./state.ts";
+import type { States } from "./states.ts";
 import "../styles/challenge.css";
 
 const ON_CANVAS = "Draw it on the canvas. Write here what a drawing cannot say.";
@@ -195,6 +199,8 @@ function useStageInView(field: RefObject<HTMLTextAreaElement | null>): RefObject
 
 type Props = {
   attempt: OpenAttempt;
+  /** Of the nine stages. */
+  states: States;
   place: Exclude<Layout["document"], "gone">;
   /** The chat shows, and one that covers the canvas ends where that begins. */
   isBesideChat: boolean;
@@ -205,14 +211,15 @@ type Props = {
   onOpen: (stage: number) => void;
   /** Asks Claude for a strong answer beside the learner's. Without it there is no button. */
   onCompare: (() => void) | null;
-  /** The two buttons under it. Without them there are none. */
+  /** The buttons under it. Without them there are none. */
   acts: StageActs | null;
   /** What to say for a moment when something came in that the learner did not type here, or "". */
   came: string;
 };
 
-export function Document({ attempt, place, isBesideChat, isBusy, field, onOpen, onCompare, acts, came }: Props): ReactNode {
+export function Document({ attempt, states, place, isBesideChat, isBusy, field, onOpen, onCompare, acts, came }: Props): ReactNode {
   const { attempt: at } = useSyncExternalStore(attempt.watch, attempt.get);
+  const now = useSyncExternalStore(states.watch, states.get);
   const [asked, hint] = [useId(), useId()];
   const { guide, why, toggle } = useGuide(at?.board_id ?? "");
   const page = useStageInView(field);
@@ -252,23 +259,35 @@ export function Document({ attempt, place, isBesideChat, isBusy, field, onOpen, 
           {STAGES.map((name, i) => {
             const stage = i + 1;
             const isOpen = at.stage === stage;
-            const { text = "", ready = null } = at.answers[i] ?? {};
+            const { text = "", judged = null } = at.answers[i] ?? {};
+            const state = now[i];
+            const ready = state?.ready ?? null;
+            const mark = state ? markOf(state, judged, isOpen) : "";
             return (
               <section key={name} className={isOpen ? "stage open" : "stage"}>
                 <h2>
                   <button type="button" aria-expanded={isOpen} data-ready={ready ?? undefined} onClick={() => onOpen(stage)}>
-                    <span className="number">{stage}</span> {name}
-                    {ready !== null && (
+                    <span className="number">{stage}</span>
+                    <span className="dash"> - </span>
+                    <span className="name">{name}</span>
+                    {(mark || ready !== null) && (
                       <span className="reviewed">
-                        <Mark ready={ready} />
-                        {ready ? "Ready" : "Not ready yet"}
+                        {mark && <span>{mark} </span>}
+                        {ready !== null && (
+                          <span>
+                            <Mark ready={ready} />
+                            {verdictWords(ready)}
+                          </span>
+                        )}
                       </span>
                     )}
                   </button>
                 </h2>
                 {isOpen ? (
                   <>
-                    <p id={asked}>{at.questions[i]}</p>
+                    <p id={asked}>
+                      <Question of={at.questions[i] ?? ""} />
+                    </p>
                     {!isWritten(stage) && (
                       <p id={hint} className="soft">
                         {ON_CANVAS}

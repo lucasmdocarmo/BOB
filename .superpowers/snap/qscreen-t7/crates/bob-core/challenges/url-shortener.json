@@ -1,0 +1,168 @@
+{
+  "title": "URL shortener",
+  "difficulty": "medium",
+  "brief": "Design a service that makes short links out of long web addresses. Somebody gives us a long address and gets a short link back, and whoever opens the short link lands on the long address. We expect 100 million new links a month, and 100 clicks for every new link. A link lives for 5 years. 99 of 100 visitors have to be sent on within 100 ms, and we want to know how often each link was clicked. Choosing your own name for a link is out of scope at first.",
+  "stages": [
+    {
+      "question": "What has to stay true for a link that someone printed on a poster?",
+      "covers": [
+        "Names the two things that all the rest hangs on: make a short link from a long address, and send whoever opens the short link to that address. A third is smaller: show how often a link was clicked.",
+        "A short link leads to the same page for all of its 5 years, and its name is not given to another address later. A printed link cannot be corrected, and a name used twice would send people to a stranger's page.",
+        "Says what a visitor sees when the 5 years are over or when the name does not exist: a clear page that says so. Both will happen every day, so they are not rare errors.",
+        "Puts opening a link above making one: if something breaks, old links must still work, even when no new ones can be made. A strong answer gives numbers, for example 99.99% for opening, which allows about 4 minutes without service a month, and 99.9% for making, about 43 minutes.",
+        "Makes \"within 100 ms\" something that can be measured: for 99 of 100 clicks, and with the place where the clock runs, at our servers or at the visitor. Light in glass fibre needs about 100 ms to a place 10,000 km away and back, so for visitors far away the place of the servers decides.",
+        "Asks how exact and how fresh the number of clicks must be. For a statistic, a minute late and a few clicks wrong is fine, and that makes the design much cheaper. If somebody is paid for each click it is not fine: no click may be lost or counted twice.",
+        "Keeps the first version small and says what is out: own names for links, as the brief says, and for example changing the address later or pages with charts. Each of these would change the data or the load.",
+        "Thinks of harmful links. A short link hides where it leads, so there must be a way to block one, and a limit on how many one person can make. Leaving this for later is fine when it is said."
+      ],
+      "mistakes": [
+        "Plans own names for links in the first version, although the brief leaves them out.",
+        "Writes \"fast\" and \"always available\" without a number, so nobody can say later whether the design does it.",
+        "Treats making a link and opening a link as equally important, and then protects the wrong one when something breaks.",
+        "Lists parts such as a cache or a database here. Requirements say what must be true, not how it is done.",
+        "Takes the count of clicks for a detail and does not ask how exact it must be. It is the only thing here that has to write something on every click."
+      ]
+    },
+    {
+      "question": "How short can a link be if the names must never run out?",
+      "covers": [
+        "New links: 100 million a month divided by about 2.6 million seconds is about 40 a second. Clicks: 100 times as many, about 4,000 a second.",
+        "Adds a factor for the busiest time and says that it is assumed. With three times the average: about 120 new links and 12,000 clicks a second. Another factor is fine when it is named, for example 2 or 5.",
+        "Links kept: 100 million a month for 60 months is 6 billion. After 5 years as many links end as are made, so the number of live links stays there while the load stays the same. The number of used names goes on growing.",
+        "Storage: about 500 bytes for a link gives 3 TB, and 9 TB with three copies. Any size from 300 bytes to 1 KB is reasonable and gives 1.8 to 6 TB before copies. What follows: the size alone does not force us to spread the links over many machines.",
+        "Length of the name: with 62 characters (a to z, A to Z, 0 to 9), 5 places give about 900 million names, used up after 9 months. 6 places give about 57 billion, 7 places about 3.5 trillion. As no name is used again, 1.2 billion new links a year use up 6 places in about 47 years, and 7 places in about 2,900.",
+        "Clicks as data: 10 billion a month. One record of 100 bytes for each click is 1 TB a month and 60 TB in 5 years, 20 times the links themselves. What follows: add the clicks up, or keep the single records only for a short time.",
+        "Size of a cache, if there is one: about 330 million clicks a day reach at most as many different links. A fifth of them, at 500 bytes each, takes about 33 GB, which fits in the memory of one server. That a fifth of the links gets most of the clicks is an assumption and should be named as one.",
+        "Sees what is not a problem: 4,000 answers a second of about 500 bytes are 2 MB a second, which is little for one server's network. The hard part is the time of a single click and never being down, not the amount of data."
+      ],
+      "mistakes": [
+        "Mixes up a month and a day: 100 million a day would be about 1,200 a second, 30 times too much.",
+        "Uses the average as if it were the busiest moment. A design made for 4,000 clicks a second then fails at the busiest time of the day.",
+        "Works out numbers and draws nothing from them. Each number should decide something: the length of the name, the size of the cache, whether one database is enough.",
+        "Calculates to the last digit. 38.58 and 40 lead to the same design, and the exact number hides that the input was a guess.",
+        "Counts the links of one month or one year and forgets that all of them are kept for 5 years."
+      ]
+    },
+    {
+      "question": "What is the least that must be known about a link to send somebody on?",
+      "covers": [
+        "Three calls are enough: make a link (long address in, short link out), open a link (short name in, redirect out), and read the clicks of a link. Opening is the short link itself, so its path is only the name and nothing around it.",
+        "Chooses the redirect with a reason. 301 means moved for good: a browser may keep it and not ask us again. That is fast, but such clicks are not counted, and a block does not reach them. 302 and 307 are by default asked for again each time, so they fit. A 301 with a header that forbids keeping it (Cache-Control: no-store) is right too.",
+        "The record of a link: short name, long address, when it was made, when it ends, who made it, and whether it is blocked. The short name is the key, because opening a link asks for nothing else.",
+        "The clicks stand in a record of their own, for example name, day and number, and not in the record of the link. The link stays as it is and is read all the time; the number changes all the time. In one record, counting would disturb reading and make the cached link old at once.",
+        "Chooses a store by how it is asked: one record by one key, no joins. A relational database can do it (3 TB, 120 new links a second), but splitting it later is work. A key-value store that splits by itself can do it too, but another question, such as all links of one person, needs a second table or index.",
+        "Checks what comes in: a real web address, not longer than a limit such as 2,000 characters, and not one of our own short links. In a chain of short links the visitor waits once more for each, and nobody sees where it ends.",
+        "Decides what happens when the same long address comes twice. A new name each time gives each person their own count and their own 5 years, and costs some space. One shared name saves space, but needs a search by long address and mixes the counts. With counts in the brief, a new name is simpler.",
+        "Says who may make links and who may read the clicks: anybody, or only people with an account. The record needs an owner for this, and a limit on new links needs somebody or some address to count them for."
+      ],
+      "mistakes": [
+        "Answers with a plain 301, without a header that forbids keeping it, and also promises to count each click. A browser that has kept the answer opens the page without asking us.",
+        "Raises a number in the record of the link on every click. With a popular link, thousands of requests then want to change the same record in the same second.",
+        "Uses the long address as the only key. A click brings the short name, so each click would have to search through all links.",
+        "Picks a database by its fame, such as \"NoSQL because it is fast\", and not by the one question that it has to answer.",
+        "Forgets to store when a link ends or that it was blocked, so nobody can tell which links may still be opened."
+      ]
+    },
+    {
+      "question": "What has to happen between the click and the new page, and what does not?",
+      "covers": [
+        "The way of a click is complete: visitor, load balancer, one of several redirect servers, then the cache, and the database only when the cache does not have the link (or the copies of the database directly, without a cache). Then the answer goes back with the long address.",
+        "The way of a new link is complete: check the address, get a short name, store both, and only then answer with the link. If the answer went out first and the server died, somebody would print a link that does not exist.",
+        "The click is counted beside the redirect, not before it. The redirect server puts a small note on a queue or log and does not wait for it; workers add the notes up and store the sums, for example once a minute. A slow count then delays no visitor. The cost: the number is a little behind.",
+        "Has a cache, or says why not. Links are read 100 times as often as made and do not change, so a cache catches most reads. Copies of the database alone are right too, if they carry 12,000 reads by key a second: more copies, but one part less. In a cache, an entry is right until the link ends or is blocked: the date is checked there too, a block deletes the entry, and entries run out after a time.",
+        "The redirect servers keep nothing that only they know, apart from notes on their way to the queue. So each of them can die or be added at any time, and the load balancer sends the next click to another one.",
+        "Ended links are cleaned up by a job in the background, and the redirect looks at the date and does not trust that job. The job may delete the long address, but the name stays marked as used, unless names are made in a way that never repeats one, such as a running number. Otherwise a new link could get the name of an old poster.",
+        "Making and opening links can be one service or two; both are right. Two can be sized and released apart, so a mistake in making links does not stop 4,000 clicks a second. One is simpler to build and to run, and is fine at the start. A good answer says which one and why.",
+        "Shows how visitors far away are served: redirect servers with a cache or a copy of the database in more than one part of the world, or a clear sentence that the 100 ms are measured at our servers in one place."
+      ],
+      "mistakes": [
+        "Writes the click into the database before it answers. That database then sets the time of every redirect, and when it is down no link works.",
+        "Draws one cache and one database without a copy, although opening links has to go on when a machine dies.",
+        "Puts a queue between the visitor and the redirect. The visitor is waiting for this very answer, so nothing is won by putting it off.",
+        "Splits this small system into many services. Each one more adds a call, a delay and something that can fail.",
+        "Shows boxes without saying what travels between them, so a click cannot be followed from start to end."
+      ]
+    },
+    {
+      "question": "Two people make a link in the same millisecond on two servers: what keeps them from getting the same name?",
+      "covers": [
+        "Picks the hard parts and says why. Making names: a name given twice breaks a link for good. Fast reads: the 100 ms must also hold with 12,000 clicks a second at the busiest time. Counting the clicks can stand beside or in place of one of them, because it is the most data by far.",
+        "For each hard part, compares at least two ways with what each costs, and then decides. A way without a cost was not looked at closely.",
+        "Lets the numbers decide. About 120 new links a second at the busiest time is little, so one check in the database for each new link is cheap. Clicks are 100 times as many, so most of the effort goes into them.",
+        "Plays through two servers that make a link at the same moment, step by step, and shows the one place where the second is refused or gets another name.",
+        "Follows a click in each case: the link is in the cache (if there is one), it is only in the database, it does not exist. The last is easily forgotten, and it is the one that comes in masses when a program tries out names.",
+        "Adds up the time. Inside one data centre, a read from a cache in memory usually takes about a millisecond and a read by key from a database a few milliseconds. Both are far below 100 ms, so most of the time goes into the way to the visitor and back."
+      ],
+      "mistakes": [
+        "Says that a hash never gives the same value for two addresses. Cut to 7 characters it does, and it has to be checked.",
+        "Asks \"is this name free?\" and stores the link in a second step. In between, another server can take the same name.",
+        "Takes a lock over all servers for each new name. A unique key in the database does the same, with less that can fail.",
+        "Goes deep into a part that is easy here, such as the load balancer, and leaves the hard ones as one line.",
+        "Takes the first idea and names no other, so it stays open when this choice would be the wrong one."
+      ]
+    },
+    {
+      "question": "Which part of your drawing could fail without a single visitor noticing?",
+      "covers": [
+        "The cache dies at the busiest time: all 12,000 clicks a second reach the database, which was used to a small part of them. A good answer shows what holds: a cache spread over several machines so that only a part is lost, enough copies of the database, or a limit on how many requests may wait for it. Without a cache, the same is asked for the loss of one copy.",
+        "The main database dies: its copies go on answering clicks, and no new links are made until one copy takes over. This fits the order of the requirements. A link that was confirmed but not yet copied would be lost, so a new link should be on two machines before the answer goes out.",
+        "The queue for clicks is down: links go on working. The servers keep the notes in memory for a short time and then drop them, and a good answer says that the count is too low for that time. If money hangs on each click, the notes would have to be written to a disk first.",
+        "A worker stops after it has stored a sum and before it has told the queue. The same notes then come again and are counted twice. Either this small error is accepted, or the sum and the position in the queue are stored together in one step.",
+        "The part that hands out names is down: servers go on with the names that they took in advance, or make random ones that need no such part, but the check of the unique key. Old links are not touched. How many names a server takes at a time sets how long it lasts.",
+        "At ten times the load: about 400 new links and 40,000 clicks a second, 120,000 at the busiest time, and after 5 years 60 billion links with 30 TB. Names of 6 characters are then too few (57 billion), 7 are enough. Now it makes sense to split the database.",
+        "Splits the links by their short name, for example by a hash of it. A click then goes to exactly one part, and new links spread evenly. Split by date, all new links would go to one part, and the name alone would not say which part to ask.",
+        "Says what is watched: the time of the slowest 1 in 100 redirects, how many clicks the cache answers, how many names are unknown, how far the count is behind. So a problem is seen before visitors report it."
+      ],
+      "mistakes": [
+        "Answers every failure with \"we add more servers\" and does not say which part is the limit or how its data is split.",
+        "Thinks only of machines that are off. A database that answers after 10 seconds can be worse, because all servers wait for it. Each call needs a time limit.",
+        "Lets every server repeat a failed call at once and without end. This keeps a weak database down.",
+        "Draws a second copy of everything and never says who notices a failure, who switches over, and how long that takes."
+      ]
+    },
+    {
+      "question": "What did you give up so that a click is fast, and who pays for it?",
+      "covers": [
+        "Tells the whole design in a few sentences: how a link is made, what happens on a click, where the clicks are counted. If this takes ten minutes, the main idea is not clear yet.",
+        "Names the two or three choices that mattered most, each with the other way and the reason against it: the kind of redirect, how names are made, counting beside the redirect.",
+        "Says what the design gives up. For example: the number of clicks is about a minute behind and can be a little wrong, and a block needs some seconds to work everywhere. In return, no click waits for a count.",
+        "Goes back to the brief and checks each promise: 100 ms for 99 of 100, 5 years, 100 million links a month, clicks counted. What cannot be shown yet is named as open.",
+        "Names the weakest point and the next step. For example a load test with an empty cache, or own names for links and what they change: two people can then want the same name, and one has to be told no.",
+        "Says at which number the design would have to change, for example when 57 billion links have used up the names of 6 characters, or when one database can no longer take the new links."
+      ],
+      "mistakes": [
+        "Lists the boxes once more instead of the reasons for them.",
+        "Says that the design has no weak point. Every design has one, and it helps more to know it than to hide it.",
+        "Brings in a new part at the end that is neither in the drawing nor in the numbers.",
+        "Praises a choice without its price, such as \"the cache makes it fast\", and does not say what happens when the cache is empty or wrong."
+      ]
+    }
+  ],
+  "deep_dives": [
+    {
+      "title": "How a short name is made without two being the same",
+      "covers": [
+        "A running number, written with the 62 characters, never gives the same name twice. The cost: one place hands out the numbers, and new links need it. If servers take ranges of 1,000 numbers, that place is asked only about every 25 seconds at 40 links a second. Numbers lost when a server dies do no harm.",
+        "A random name of 7 characters needs no central place, but it can be taken already, so it is stored only if it was never used, and otherwise a new one is tried. With 6 billion of 3.5 trillion names used, about 1 try in 600 meets a taken name. With 6 characters it would be about 1 in 9.",
+        "A hash of the long address, cut to 7 characters, gives the same address the same name, so two people share one link and one count unless something is added, such as the person. Different addresses can get the same name too: among 6 billion links, about 5 million such pairs are to be expected. So it needs the same check as a random name, and a rule for the second try.",
+        "Names can be made in advance and kept in a store of free ones. A new link then takes one and never has to try again. The cost is one more store, and taking names out has to be one single step, or two servers get the same ones.",
+        "The database has the last word: the short name is a unique key, and \"store it only if it is not there\" is one step. This holds also when the links are split by name. Some stores overwrite an old record unless they are told not to. The key protects only names that are still in the store, so with random names or a hash, the name of an ended link has to stay there.",
+        "Running numbers can be guessed: whoever has one link can open the next ones and see how many are made. Random names avoid this, or a secret rule that turns each number into another one and never two into the same. Still, no short name is a password: with 7 characters and 6 billion links, a blind guess hits about 1 time in 600.",
+        "Chooses 6 or 7 characters with a reason. 6 last for decades at this load, but after 5 years about a tenth of all names is in use, and a random name is then often taken. 7 make the link one character longer and leave room for ten times the load.",
+        "Thinks of the poster: 0 and O, or l and I, look alike in print. Without 0, O, I and l there are 58 characters, and 7 places still give about 2.2 trillion names."
+      ]
+    },
+    {
+      "title": "How reads are kept fast",
+      "covers": [
+        "Where there is a cache, it is asked first. If the link is not there, the server reads the database and puts the link into the cache. When the cache is full, the link that was not used for the longest time leaves first, a good rule when a few links get most of the clicks.",
+        "Says how much a cache has to catch and what is left. If it answers 90 of 100 clicks, the database sees about 1,200 reads a second at the busiest time instead of 12,000. The 90 is an assumption until it is measured.",
+        "When links are spread over cache servers by name, all clicks on one very popular link meet the same server. Each redirect server can keep such links in its own memory for some seconds, or the cache holds several copies. The cost: a blocked link goes on working for these seconds.",
+        "When a popular link drops out of the cache, very many requests can ask the database for it at the same moment. Better one request fetches it and the others wait for that answer, or the entry is renewed shortly before it runs out.",
+        "Unknown names are never in the cache, so each reaches the database. Keeping \"not there\" for a short time helps when a name comes again. Against ever new names helps a limit for each caller, or a Bloom filter, which says \"surely not\" or \"perhaps\": about 7 GB for 6 billion links with 1 wrong \"perhaps\" in 100.",
+        "Copies of the database answer what the cache does not have, or all clicks where there is no cache. A copy can be a moment behind, so a link made a second ago may be missing there. Putting a new link into the cache at once, or asking the main database before saying \"not there\", closes this gap.",
+        "Distance can cost more than the database: a new secure connection usually needs two to four trips between visitor and server until the answer is there. Redirect servers near the visitor make each trip short. The cost: links, blocks and clicks have to travel between the places."
+      ]
+    }
+  ]
+}

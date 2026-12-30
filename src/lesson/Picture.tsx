@@ -18,8 +18,8 @@ type Props = { sketch: Sketch; marks?: Marks };
 const PAD = 24;
 /** Pixels around it, for the marks that stand out of it. As in `.frame`. */
 const EDGE = 14;
-/** How much smaller or larger than on a board it can be. */
-const ZOOM = { least: 0.875, most: 2, step: 1.25 } as const;
+/** How much smaller or larger than on a board the learner can make it: `least` can still be read. To be there whole when it comes up it can be smaller, down to `whole`. */
+const ZOOM = { whole: 0.5, least: 0.875, most: 2, step: 1.25 } as const;
 const between = (zoom: number): number => Math.min(ZOOM.most, Math.max(ZOOM.least, zoom));
 
 type Place = Omit<Box, "id">;
@@ -71,13 +71,10 @@ const isTaken = ({ x, y }: Place, words: Drawing["words"]): boolean =>
 function numbersOn(path: readonly Told[], { ways, words }: Drawing): { at: Point; says: string }[] {
   const found = new Map<string, { at: Point; numbers: number[] }>();
   path.forEach((told, n) => {
-    const there = ways.get(pairOf(told));
-    const back = ways.get(pairOf({ from: told.to, to: told.from }));
-    const way = there ?? back;
+    const key = pairOf(told);
+    const way = ways.get(key);
     if (!way) return;
-    // An answer goes the arrow back: its number is near where it starts.
-    const key = `${pairOf(told)}`;
-    const mark = found.get(key) ?? { at: markOn(way, there ? 0.2 : 0.8, words.get(there ? pairOf(told) : pairOf({ from: told.to, to: told.from })), MARK.number), numbers: [] };
+    const mark = found.get(key) ?? { at: markOn(way, 0.2, words.get(key), MARK.number), numbers: [] };
     mark.numbers.push(n + 1);
     found.set(key, mark);
   });
@@ -186,15 +183,19 @@ export function Picture({ sketch, marks = {} }: Props): ReactNode {
     return () => look.disconnect();
   }, []);
 
-  const fits = useMemo(() => (shown && room.width > 0 ? Math.min(1.25, between(Math.min((room.width - 2 * EDGE) / shown.box.width, (room.height - 2 * EDGE) / shown.box.height))) : 1), [shown, room]);
+  const fits = useMemo(() => (shown && room.width > 0 ? Math.min(1.25, Math.max(ZOOM.whole, Math.min((room.width - 2 * EDGE) / shown.box.width, (room.height - 2 * EDGE) / shown.box.height))) : 1), [shown, room]);
   const now = zoom ?? fits;
+  // Smaller than that it is drawn in the least size and shrunk with its marks, which else would cover its words.
+  const drawnAt = Math.max(now, ZOOM.least);
   return (
     <div className="picture">
       <div className="frame" ref={frame} tabIndex={0} role="group" aria-label="Drawing. In a small window the arrow keys move it">
         {shown && (
           <div className="paper" style={{ width: shown.box.width * now, height: shown.box.height * now }}>
-            <div className="sheet" ref={sheet} />
-            <Over shown={shown} marks={shown.of === sketch ? marks : {}} />
+            <div className="shrinks" style={{ width: shown.box.width * drawnAt, height: shown.box.height * drawnAt, ...(now < drawnAt && { transform: `scale(${now / drawnAt})` }) }}>
+              <div className="sheet" ref={sheet} />
+              <Over shown={shown} marks={shown.of === sketch ? marks : {}} />
+            </div>
           </div>
         )}
       </div>

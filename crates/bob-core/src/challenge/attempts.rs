@@ -20,6 +20,10 @@ pub struct Answer {
     pub version: i64,
     /// What Claude's last review of the stage said. `None` when there was none.
     pub ready: Option<bool>,
+    /// The learner took a solution of BOB's for it.
+    pub solved: bool,
+    /// The print of what that review judged, as the screen made it. `None` where BOB does not know what it was.
+    pub judged: Option<String>,
 }
 
 /// A board on which the learner works on a question, with the document beside it.
@@ -37,6 +41,10 @@ pub struct Attempt {
     pub stage: u8,
     /// One for each of the [`STAGES`].
     pub answers: Vec<Answer>,
+    /// When the learner finished the question. It can be worked on all the same.
+    pub finished_at: Option<i64>,
+    /// The print of what Claude last compared with a strong answer.
+    pub compared: Option<String>,
 }
 
 /// Where an attempt stands, for the lists of boards.
@@ -45,6 +53,7 @@ pub struct AttemptAt {
     /// The title of the question. The board may have another name by now.
     pub title: String,
     pub stage: u8,
+    pub finished: bool,
 }
 
 /// The attempt with which the learner can go on.
@@ -52,6 +61,7 @@ pub struct AttemptAt {
 pub struct Going {
     pub board_id: String,
     pub stage: u8,
+    pub finished: bool,
 }
 
 /// A question as the list of questions shows it.
@@ -137,12 +147,12 @@ impl Db {
         let going = self
             .conn
             .prepare(
-                "SELECT attempts.challenge_id, attempts.board_id, attempts.stage
+                "SELECT attempts.challenge_id, attempts.board_id, attempts.stage, attempts.finished_at IS NOT NULL
                  FROM attempts JOIN boards ON boards.id = attempts.board_id
                  WHERE boards.deleted_at IS NULL
                  ORDER BY max(attempts.worked_at, boards.updated_at), attempts.rowid",
             )?
-            .query_map([], |row| Ok((row.get(0)?, Going { board_id: row.get(1)?, stage: row.get(2)? })))?
+            .query_map([], |row| Ok((row.get(0)?, Going { board_id: row.get(1)?, stage: row.get(2)?, finished: row.get(3)? })))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(going)
     }
@@ -198,7 +208,7 @@ impl Db {
             tx.execute("INSERT INTO attempt_stages (board_id, stage) VALUES (?1, ?2)", params![board.id, stage])?;
         }
         tx.commit()?;
-        Ok(BoardSummary { attempt: Some(AttemptAt { title: challenge.title, stage: 1 }), ..board })
+        Ok(BoardSummary { attempt: Some(AttemptAt { title: challenge.title, stage: 1, finished: false }), ..board })
     }
 
     /// The attempt on a board, also on one in the Trash. `None` for a board of the learner's own and for one that is
@@ -208,20 +218,21 @@ impl Db {
     ///
     /// [`Error::Invalid`] when the copy of its question cannot be read, and [`Error::Db`] when the library cannot.
     pub fn attempt(&self, board_id: &str) -> Result<Option<Attempt>> {
-        let sql = "SELECT challenge, stage, challenge_id FROM attempts WHERE board_id = ?1";
-        let read = |row: &Row<'_>| Ok((kept(row, 0)?, row.get(1)?, row.get(2)?));
+        let sql = "SELECT challenge, stage, challenge_id, finished_at, compared FROM attempts WHERE board_id = ?1";
+        let read = |row: &Row<'_>| Ok((kept(row, 0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?));
         let row = self.conn.query_row(sql, [board_id], read).optional()?;
-        let Some((challenge, stage, question)) = row else { return Ok(None) };
+        let Some((challenge, stage, question, finished_at, compared)) = row else { return Ok(None) };
         let challenge = challenge.ok_or_else(|| Error::Invalid("BOB could not read the challenge of this board.".into()))?;
         let mut answers: BTreeMap<u8, Answer> = self
             .conn
-            .prepare("SELECT stage, text, version, ready FROM attempt_stages WHERE board_id = ?1")?
+            .prepare("SELECT stage, text, version, ready, solved, judged FROM attempt_stages WHERE board_id = ?1")?
             .query_map([board_id], |row| {
-                Ok((row.get(0)?, Answer { text: row.get(1)?, version: row.get(2)?, ready: row.get(3)? }))
+                let (text, version, ready) = (row.get(1)?, row.get(2)?, row.get(3)?);
+                Ok((row.get(0)?, Answer { text, version, ready, solved: row.get(4)?, judged: row.get(5)? }))
             })?
             .collect::<rusqlite::Result<_>>()?;
         let answers = stages().map(|stage| answers.remove(&stage).unwrap_or_default()).collect();
-        Ok(Some(Attempt { board_id: board_id.into(), question, challenge, stage, answers }))
+        Ok(Some(Attempt { board_id: board_id.into(), question, challenge, stage, answers, finished_at, compared }))
     }
 
     /// Records that the learner opened a stage at `now`.
@@ -235,6 +246,30 @@ impl Db {
         // Not `boards.updated_at`: the earlier versions of the drawing are timed by it.
         let sql = "UPDATE attempts SET stage = ?2, worked_at = ?3 WHERE board_id = ?1";
         found(self.conn.execute(sql, params![board_id, stage, now])?)
+    }
+
+    /// Records that the learner took a solution of BOB's for a stage that no message of the chat tells of, such as that of a
+    /// lesson.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when there is no such stage, [`Error::NotFound`] when the board has no attempt, and
+    /// [`Error::Db`] when the library cannot be written.
+    pub fn mark_solved(&mut self, board_id: &str, stage: u8) -> Result<()> {
+        checked_stage(stage)?;
+        let sql = "UPDATE attempt_stages SET solved = 1 WHERE board_id = ?1 AND stage = ?2";
+        found(self.conn.execute(sql, params![board_id, stage])?)
+    }
+
+    /// Records that the learner finished the question at `now`, or takes that back. One that is finished already keeps its time.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when the board has no attempt, and [`Error::Db`] when the library cannot be written.
+    pub fn finish_question(&mut self, board_id: &str, finished: bool, now: i64) -> Result<()> {
+        // It counts as work: else the lists could go on telling of another attempt at the same question.
+        let sql = "UPDATE attempts SET finished_at = CASE WHEN ?2 THEN coalesce(finished_at, ?3) END, worked_at = ?3 WHERE board_id = ?1";
+        found(self.conn.execute(sql, params![board_id, finished, now])?)
     }
 
     /// Keeps the answer of one stage at `now`, letter for letter, and gives its new version. `base_version` is the
@@ -301,13 +336,15 @@ mod tests {
         let board = db.start_challenge(&question.id, 2000).unwrap();
         assert_eq!((board.title.as_str(), board.version, board.updated_at), ("Parking garage", 0, 2000));
         assert_eq!(db.boards().unwrap()[0], board);
-        let empty = Answer { text: String::new(), version: 0, ready: None };
+        let empty = Answer { text: String::new(), version: 0, ready: None, solved: false, judged: None };
         let attempt = Attempt {
             board_id: board.id.clone(),
             question: question.id.clone(),
             challenge: sample(),
             stage: 1,
             answers: vec![empty; 9],
+            finished_at: None,
+            compared: None,
         };
         assert_eq!(db.attempt(&board.id).unwrap().as_ref(), Some(&attempt));
         db.remove_challenge(&question.id).unwrap();
@@ -371,7 +408,7 @@ mod tests {
         }
         // What was refused changed nothing: the words are those of version 1, as they were typed.
         let answers = db.attempt(&id).unwrap().unwrap().answers;
-        assert_eq!(answers[1], Answer { text: " 40 a second\n".into(), version: 1, ready: None });
+        assert_eq!(answers[1], Answer { text: " 40 a second\n".into(), version: 1, ..Answer::default() });
         assert_eq!(rows(&db, "attempt_stages"), 9);
         // Each stage has its own version, and the longest answer fits. The mark of the last review stays.
         db.conn.execute("UPDATE attempt_stages SET ready = stage = 2 WHERE stage IN (2, 3)", []).unwrap();
@@ -424,7 +461,7 @@ mod tests {
         db.rename_board(&second, "Mine").unwrap();
         let boards = db.boards().unwrap();
         let at = |id: &str| boards.iter().find(|board| board.id == id).unwrap().attempt.clone();
-        assert_eq!(at(&second), Some(AttemptAt { title: "Parking garage".into(), stage: 3 }));
+        assert_eq!(at(&second), Some(AttemptAt { title: "Parking garage".into(), stage: 3, finished: false }));
         assert_eq!((at(&first).map(|at| at.stage), at(&plain)), (Some(1), None));
 
         db.save_answer(&first, 1, "Cars", 0, 4000).unwrap();
@@ -438,6 +475,68 @@ mod tests {
         assert_eq!(going(&db, &question), None);
         db.restore_board(&second).unwrap();
         assert_eq!(going(&db, &question), Some((second, 3)));
+    }
+
+    #[test]
+    fn a_question_is_finished_and_taken_up_again() {
+        let (dir, mut db, plain) = library();
+        let question = db.add_challenge(&sample(), 1000).unwrap().id;
+        let [first, second] = [2000, 2001].map(|now| db.start_challenge(&question, now).unwrap().id);
+        let told = |db: &Db| {
+            let going = db.challenges().unwrap().into_iter().find(|each| each.id == question).unwrap().going.unwrap();
+            (going.board_id, going.finished)
+        };
+        assert_eq!(told(&db), (second.clone(), false));
+        // To finish is work too: the lists tell of the attempt that was finished, and not of the other one.
+        db.finish_question(&first, true, 3000).unwrap();
+        assert_eq!(told(&db), (first.clone(), true));
+        // The list of boards says it of the one, and not of the other.
+        let ended = |id: &str| db.boards().unwrap().into_iter().find(|each| each.id == id).unwrap().attempt.map(|at| at.finished);
+        assert_eq!((ended(&first), ended(&second), ended(&plain)), (Some(true), Some(false), None));
+        let again = Db::open(&dir.path().join("bob.db")).unwrap();
+        let finished = |id: &str| again.attempt(id).unwrap().unwrap().finished_at;
+        assert_eq!((finished(&first), finished(&second)), (Some(3000), None));
+        // It can be opened and changed as before, and stays finished.
+        db.open_stage(&first, 2, 3001).unwrap();
+        db.save_answer(&first, 2, "40 a second", 0, 3002).unwrap();
+        assert_eq!(finished(&first), Some(3000));
+        // Finished a second time, it keeps the first one.
+        db.finish_question(&first, true, 3003).unwrap();
+        assert_eq!(finished(&first), Some(3000));
+        db.finish_question(&first, false, 3004).unwrap();
+        assert_eq!((finished(&first), told(&db)), (None, (first.clone(), false)));
+        db.finish_question(&first, true, 3005).unwrap();
+        assert_eq!(finished(&first), Some(3005));
+        for nobody in [plain.as_str(), "nobody"] {
+            for is_finished in [true, false] {
+                assert!(matches!(db.finish_question(nobody, is_finished, 4000), Err(Error::NotFound("challenge"))));
+            }
+        }
+    }
+
+    /// A lesson puts a solution on the board without a message in the chat.
+    #[test]
+    fn a_stage_can_be_marked_as_solved() {
+        let (_dir, mut db, plain) = library();
+        let question = db.add_challenge(&sample(), 1000).unwrap().id;
+        let [id, other] = [2000, 2001].map(|now| db.start_challenge(&question, now).unwrap().id);
+        let solved = |db: &Db, id: &str| -> Vec<bool> {
+            db.attempt(id).unwrap().unwrap().answers.into_iter().map(|answer| answer.solved).collect()
+        };
+        for _ in 0..2 {
+            db.mark_solved(&id, 6).unwrap();
+            assert_eq!(solved(&db, &id), (1..=9).map(|stage| stage == 6).collect::<Vec<_>>());
+        }
+        assert_eq!(solved(&db, &other), [false; 9]);
+        // The words of the learner after it take nothing of it away.
+        db.save_answer(&id, 6, "Mine", 0, 3000).unwrap();
+        assert!(solved(&db, &id)[5]);
+        for stage in [0, 10, u8::MAX] {
+            assert!(matches!(db.mark_solved(&id, stage), Err(Error::Invalid(_))));
+        }
+        for nobody in [plain.as_str(), "nobody"] {
+            assert!(matches!(db.mark_solved(nobody, 1), Err(Error::NotFound("challenge"))));
+        }
     }
 
     #[test]

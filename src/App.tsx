@@ -19,7 +19,7 @@ export function App() {
   return (
     <>
       {screen.name === "home" && <Home onOpen={open} onLearn={(id) => setScreen({ name: "lesson", id })} />}
-      {screen.name === "board" && <BoardScreen key={screen.id} id={screen.id} onHome={home} />}
+      {screen.name === "board" && <BoardScreen key={screen.id} id={screen.id} onHome={home} onOpen={open} />}
       {screen.name === "lesson" && (
         <Suspense fallback={null}>
           <LessonScreen key={screen.id} id={screen.id} back="Boards" onBack={home} onStart={() => call("start_challenge", { id: screen.id }).then((board) => open(board.id))} />

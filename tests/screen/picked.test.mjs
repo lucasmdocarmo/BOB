@@ -1,8 +1,8 @@
 // What is left of a proposal when the learner unticks some of its changes, and what the board makes of the rest.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changesIn } from "../../src/chat/changes.ts";
-import { fitted, offered, picked } from "../../src/chat/picked.ts";
+import { changesIn, numberOf } from "../../src/chat/changes.ts";
+import { buttonOf, fitted, offered, picked } from "../../src/chat/picked.ts";
 import { designOf } from "../../src/pieces/design.ts";
 import { planned } from "../../src/pieces/propose.ts";
 import { arrow, board, measured, piece } from "./help/elements.mjs";
@@ -172,4 +172,35 @@ test("whatever is unticked, and however the drawing changes then, nothing of an 
       if (rows.every(({ isTicked }) => !isTicked)) assert.deepEqual([steps, lines], [0, []], `${name}, off: ${places}`);
     }
   }
+});
+
+test("a comment has no line in the card and counts for nothing, and goes with its piece", () => {
+  const say = (of) => ({ do: "comment", of, text: "keeps no data itself", why: "" });
+  const edits = [add("n1", { near: "p1" }), connect("p1", "n1"), say("n1"), say("p1")];
+  const { left: marked, ...told } = card(edits);
+  const { left: bare, ...plain } = card(edits.slice(0, 2));
+  assert.deepEqual(told, plain);
+  assert.deepEqual([marked.length, bare.length], [4, 2]);
+  assert.deepEqual(card(edits, {}, 0).left.map(({ do: form, of }) => `${form} ${of}`), ["comment p1"]);
+  assert.equal(numberOf({ edits, dropped: 1 }), 3);
+});
+
+test("a comment on what a piece is swapped to goes when that swap is not ticked", () => {
+  const say = (of) => ({ do: "comment", of, text: "keeps the order", why: "" });
+  const edits = [swap("p1", "Apache Kafka"), say("p1"), say("p2")];
+  assert.deepEqual(left(edits), [[0, 1, 2], []]);
+  assert.deepEqual(left(edits, 0), [[2], []]);
+});
+
+test("the button of an open card: its marks have to be seen first, and what fits nowhere can only be discarded", () => {
+  const of = (edits, more = {}) => ({ id: "m1", stage: 6, proposal: { edits, dropped: 0 }, ...more });
+  const steps = (count) => () => ({ steps: Array.from({ length: count }, (_, by) => ({ do: "remove", by })), gone: 0 });
+  const board = of([remove("p1")]);
+  assert.equal(buttonOf(board, "m1", steps(1)), "Apply");
+  assert.equal(buttonOf(board, "m2", steps(1)), "Show these changes", "something newer is marked");
+  assert.equal(buttonOf(board, "m1", steps(0)), "Discard");
+  assert.equal(buttonOf(board, "m1", null), "Apply", "without a canvas nobody knows");
+  // Lines for the document have no marks, and always fit.
+  assert.equal(buttonOf(of([write("A cache.")]), "m2", steps(0)), "Apply");
+  assert.equal(buttonOf(of([remove("p1"), write("A cache.")]), "m1", steps(0)), "Apply");
 });

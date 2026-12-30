@@ -1,0 +1,113 @@
+/* An attempt at a question: the row of its stages under the bar, and the document beside the canvas. */
+
+.stage-bar { flex: none; height: 52px; padding: 5px 6px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+/* While an answer comes. */
+.document .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
+/* As wide as each other, so that none moves when another one opens. */
+.stages { height: 100%; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
+.stages button { display: grid; grid-template-columns: auto 1fr; align-content: center; align-items: center; column-gap: 5px; padding: 0 4px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); line-height: 17px; text-align: left; }
+.stages button:hover { border-color: var(--soft); }
+.stages .number { color: var(--soft); font-weight: 600; }
+.stages .name { grid-column: 1 / -1; white-space: nowrap; }
+/* The open stage is filled, and its part of the document has the same colour. */
+.stages [aria-current] { background: var(--open); border-color: var(--open); color: var(--onopen); font-weight: 600; }
+.stages [aria-current]:hover { border-color: var(--onopen); }
+.stages [aria-current] .number { color: inherit; }
+/* Its own colour is white, which cannot be seen on a light row. */
+.stages button:focus-visible, .document .stage h2 button:focus-visible { outline-color: var(--ink); }
+.tick, .open-ring { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tick { color: var(--done); }
+.open-ring { color: var(--soft); stroke-width: 1.5; }
+:is([aria-current], .open) > :is(.tick, .open-ring), .stage.open :is(.tick, .open-ring) { color: inherit; }
+/* Three buttons in one frame, one of them on. As the two in the chat. */
+.views { flex: none; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); }
+.views button { min-height: 22px; padding: 1px 10px; border: 0; border-radius: 7px; background: none; color: var(--soft); }
+.views button:hover { color: var(--ink); }
+.views button[aria-pressed="true"] { background: var(--raise); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+
+/* The row at the bottom: what shows, and the buttons for a stage while the document does not. With the bar and the
+   stages it takes 144px: the smallest window, 650px high, leaves the canvas the 500px below which Excalidraw turns to its phone layout. */
+.foot { position: relative; flex: none; height: 44px; display: flex; align-items: center; gap: 16px; padding: 0 8px; background: var(--panel); border-top: 1px solid var(--line); font-size: 14px; }
+.foot > .stage-buttons { flex: none; }
+.foot > .way { flex: none; margin: 0; font-size: 12px; line-height: 14px; }
+/* It alone gives way where there is no room for all. */
+.foot .asks { flex: 1; min-width: 0; min-height: 28px; margin: 0; padding: 2px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot .asks:is(:hover, [aria-expanded="true"]) { background: var(--raise); }
+/* The panel would cut the ring off. */
+.foot .asks:focus-visible { outline-offset: -2px; }
+/* The question whole, over the canvas: narrow enough to leave the chat free in the smallest window. Over the palette, and under what
+   BOB asks. */
+.foot .asks-all { position: absolute; z-index: 5; bottom: calc(100% + 9px); left: 8px; width: 596px; max-width: calc(100% - 16px); max-height: calc(100vh - 170px); overflow: auto; padding: 12px 14px; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px var(--shade); }
+.foot .asks-all p { margin: 0; overflow-wrap: anywhere; }
+:is(.document, .asks-all) .enough { display: block; margin-top: 6px; }
+.foot .views button { min-height: 26px; padding: 1px 12px; }
+/* In the smallest window the longest line has room beside all the buttons. */
+@media (max-width: 1020px) {
+  .foot:has(.aside) { gap: 10px; }
+  .foot:has(.aside) .btn { padding-inline: 9px; }
+  .foot .aside { gap: 8px; }
+}
+.foot .press { padding-inline: 14px; white-space: nowrap; }
+/* In place of the question, beside the buttons: the canvas keeps its size. */
+.foot .why-not { flex: 1; max-height: 42px; margin: 0; overflow: hidden; font-size: 12px; line-height: 14px; }
+.foot .why-not:empty { flex: none; margin-left: -16px; }
+.foot:has(.why-not:not(:empty)) .asks { display: none; }
+
+/* At the left of the canvas, over a part of it in a window that has no room for both, or over all of it (see challenge/layout.ts). */
+.document { position: relative; flex: none; display: flex; flex-direction: column; width: 340px; background: var(--panel); border-right: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
+.document > .scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden auto; overscroll-behavior: contain; }
+/* It has the focus only so that the drawing has not. */
+.document > .scroll:focus-visible { outline: none; }
+/* The buttons stand under what scrolls, and are always in view. */
+.document > .do { flex: none; padding: 9px 14px; border-top: 1px solid var(--line); }
+.do .stage-buttons { max-width: 692px; margin: 0 auto; }
+.do .way { max-width: 692px; margin: 8px auto 0; font-size: 12px; }
+.do .why-not { max-width: 692px; margin: 8px auto 0; }
+.do .why-not:empty { margin: 0; }
+/* Under the question asked on leaving, as the chat. */
+.document:is(.over, .full) { position: absolute; z-index: 5; top: 0; left: 0; bottom: 0; }
+.document.full { right: 0; width: auto; border: 0; }
+.document.beside-chat { right: 340px; }
+/* What stands in place of a drawing that broke keeps beside it. */
+.document.over ~ .work > .message { margin-left: 340px; }
+
+.document .page { flex: none; width: 100%; max-width: 720px; margin: 0 auto; padding: 14px 14px 40px; }
+.document p { margin: 0 0 10px; }
+.document h2 { margin: 0 0 6px; font-size: 14px; }
+.document :is(.brief, .written) { white-space: pre-wrap; }
+.document .stage { margin: 8px -6px 0; padding: 0 9px 1px; border: 1px solid var(--line); border-radius: 9px; }
+/* In the colour that the stage has at the top. */
+.document .stage.open { border-color: var(--open); box-shadow: 0 0 0 1px var(--open); }
+.stage.open > :last-child { margin-bottom: 9px; }
+.document .stage > h2:last-child { margin: 0; }
+.document .stage h2 button { display: flex; align-items: baseline; gap: 8px; width: calc(100% + 18px); margin: 0 -9px; padding: 6px 9px; border: 0; border-radius: 8px; background: none; font-weight: 650; text-align: left; }
+.document .stage h2 button:hover { background: var(--raise); }
+.document .stage.open h2 button { border-radius: 7px 7px 0 0; background: var(--open); color: var(--onopen); }
+.stage.open :is(.number, .reviewed) { color: inherit; }
+/* The page's edge would cut a ring off. */
+.document .stage h2 button:focus-visible { outline-offset: -2px; }
+.document .number { flex: none; width: 1ch; color: var(--soft); }
+/* The two go under each other where they have no room beside the name. */
+.document .reviewed { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 8px; margin-left: auto; color: var(--soft); font-size: 12px; font-weight: 400; }
+.reviewed > span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.document .written { margin-bottom: 8px; color: var(--soft); cursor: pointer; }
+.document .wrong { margin: 8px 0 0; padding: 7px 10px; border: 1px solid var(--critical); border-radius: 8px; }
+.document .wrong + .written { margin-top: 8px; }
+/* At the lower edge of what shows, wherever the learner reads. */
+.document .came { flex: none; position: sticky; bottom: 0; margin: auto 0 0; padding: 8px 14px; border-top: 1px solid var(--line); background: var(--raise); font-weight: 600; }
+.document .came:empty { padding: 0; border: 0; }
+.document .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.document .acts .wrong { flex: 1 0 100%; margin: 0; }
+
+/* The field and its words lie on each other, and are as high as the higher of them. Both have to break their lines alike. */
+.grows { display: grid; }
+.grows::after { content: attr(data-text) " "; visibility: hidden; }
+.grows::after, .grows > textarea { grid-area: 1 / 1; min-height: 78px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); font: inherit; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; line-break: after-white-space; -webkit-line-break: after-white-space; }
+.grows > textarea { height: 100%; overflow: auto; }
+
+.guide { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.guide h3, .guide h4 { margin: 0 0 4px; font-size: 14px; }
+.guide h4 { font-weight: 600; }
+.guide ul { margin: 0 0 10px; padding-left: 18px; }
+.guide li { margin: 3px 0; }
+.guide > ul:last-child { margin-bottom: 0; }

@@ -2,6 +2,7 @@
 import type { Design } from "../api/types.ts";
 import { GROUPS, KINDS, entry, technologyOf } from "../catalogue/catalogue.ts";
 import { bindingOf, bobOf, boxOf, enclosing, listIn, roleOf, withoutNotes, type Body, type Box, type El, type Group, type Point, type Shape } from "./bob.ts";
+import { saidBeside } from "./comment.ts";
 import { heldOn } from "./nesting.ts";
 import { isOver } from "./reach.ts";
 import { isOwn } from "./select.ts";
@@ -22,6 +23,7 @@ const POINTS: ReadonlySet<string | null> = new Set(["arrow", "triangle", "triang
  */
 export function designOf(board: readonly El[], selected: ReadonlySet<string>): Design {
   const all = withoutNotes(board);
+  const comments = saidBeside(board);
   const live = all.filter((e) => !e.isDeleted);
   const things = heldOn(all);
   const thingAt = new Map(things.map((thing) => [thing.place.id, thing]));
@@ -50,7 +52,7 @@ export function designOf(board: readonly El[], selected: ReadonlySet<string>): D
     .filter(({ place }) => roleOf(place) === "body")
     .map(({ place, ids: parts }, at) => {
       const bob = bobOf(place) as Body;
-      return { id: name("p", at, parts), element: place.id, label: bob.label, ...whatIs(bob), note: bob.note.trim(), details: bob.details ?? [], group: inside(place.id) };
+      return { id: name("p", at, parts), element: place.id, label: bob.label, ...whatIs(bob), note: bob.note.trim(), details: bob.details ?? [], group: inside(place.id), ...(comments.has(place.id) && { comment: comments.get(place.id)! }) };
     });
   const drawings = drawnOn(live);
   const drawingAt = new Map(drawings.flatMap((each) => each.parts.map((id) => [id, each] as const)));
@@ -93,6 +95,12 @@ export function namesOf({ pieces, groups, drawn, links, selected }: Design): str
   ]);
   // One line: a name can have breaks in it.
   return selected.map((id) => (names.get(id) ?? "").replace(/\s+/g, " ").trim());
+}
+
+/** The same for these elements, each name once. One that is not in the design has none. */
+export function namesAt(design: Design, elements: readonly string[]): string[] {
+  const ids = new Map([...design.pieces, ...design.groups, ...design.drawn, ...design.links].map(({ element, id }) => [element, id]));
+  return [...new Set(namesOf({ ...design, selected: elements.flatMap((element) => ids.get(element) ?? []) }))].filter(Boolean);
 }
 
 /**

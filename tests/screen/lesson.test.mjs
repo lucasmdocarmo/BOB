@@ -106,6 +106,23 @@ test("the drawing grows step by step, and a later mark goes with the hard part t
   assert.equal(sketchAt(SAMPLE, "mail").joints.length, 4);
 });
 
+test("a step can give a piece another list or a later mark, and changes nothing else of it", () => {
+  const lesson = structuredClone(SAMPLE);
+  const { step } = lesson.chapters[5].filter(({ is }) => is === "step")[1];
+  step.grows.change = [{ key: "bikes", details: ["bike, rider", "rides"], later: "one-bike" }];
+  const at = (id) => sketchAt(lesson, id).pieces.find(({ key }) => key === "bikes");
+  assert.deepEqual(at(step.id), { ...at("first"), details: ["bike, rider", "rides"], later: "one-bike" });
+  assert.deepEqual(wrongIn(lesson), []);
+  step.grows.change = [{ key: "nobody", later: "nothing" }];
+  assert.deepEqual(wrongIn(lesson), [`Step ${step.id}: it changes "nobody", which is not there.`, `Step ${step.id}: "nothing" is to come later, and is no hard part.`]);
+});
+test("a stop of a path has an arrow that points its way: its number would stand on one that points the other", () => {
+  const lesson = structuredClone(SAMPLE);
+  const { step } = lesson.chapters[5].find(({ is }) => is === "step");
+  const [first] = step.path;
+  step.path.push({ from: first.to, to: first.from, says: "And back." });
+  assert.deepEqual(wrongIn(lesson), [`Step ${step.id}: its path goes from ${first.to} to ${first.from}, where no arrow is.`]);
+});
 test("a need is met from its step on, until a step loses it", () => {
   assert.deepEqual([...needsAt(SAMPLE, "first")], []);
   assert.deepEqual([...needsAt(SAMPLE, "one-write")].sort(), ["mail", "one"]);

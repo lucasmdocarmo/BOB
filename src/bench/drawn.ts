@@ -50,8 +50,8 @@ const isWhole = (b: Bench, check: (what: string, right: boolean) => void, when: 
 /** A new board is white and drawn, and all that is put on it is drawn too. */
 const drawn: Scenario = async ({ fresh, check }) => {
   const empty = await fresh("");
-  const { currentItemRoughness: line, currentItemFontFamily: letters, viewBackgroundColor: ground } = empty.editor.getAppState();
-  check(`a new board is ${ground} and its pen ${line} and ${letters}`, ground === canvas && line === 1 && letters === 8 && empty.bob.view().style === "drawn");
+  const { currentItemRoughness: line, currentItemStrokeWidth: thick, currentItemFontFamily: letters, viewBackgroundColor: ground } = empty.editor.getAppState();
+  check(`a new board is ${ground} and its pen ${line}, ${thick} and ${letters}`, ground === canvas && line === 2 && thick === 2 && letters === 8 && empty.bob.view().style === "drawn");
   const b = await fresh(stored(twelve(), canvas));
   await b.hand.quiet(300);
   check(`nothing had to be put right: ${b.corrections()}`, b.corrections() === 0 && b.changes() === 0);
@@ -79,11 +79,11 @@ const switched: Scenario = async ({ open, check }) => {
   isWhole(b, check, "drawn");
   await b.hand.undo();
   check("one undo brings the icons back", seen(b) === first && b.bob.view().style === "icon");
-  const pen = () => (({ currentItemRoughness, currentItemFontFamily }) => `${currentItemRoughness} ${currentItemFontFamily}`)(b.editor.getAppState());
-  check(`and the pen draws as icons do again: ${pen()}`, pen() === `${STYLES.icon.roughness} ${STYLES.icon.fontFamily}`);
+  const pen = () => (({ currentItemRoughness, currentItemStrokeWidth, currentItemFontFamily }) => `${currentItemRoughness} ${currentItemStrokeWidth} ${currentItemFontFamily}`)(b.editor.getAppState());
+  check(`and the pen draws as icons do again: ${pen()}`, pen() === `${STYLES.icon.roughness} ${STYLES.icon.strokeWidth} ${STYLES.icon.fontFamily}`);
   await b.hand.redo();
   check("one redo draws it again", b.bob.view().style === "drawn");
-  check(`and so does the pen: ${pen()}`, pen() === `${STYLES.drawn.roughness} ${STYLES.drawn.fontFamily}`);
+  check(`and so does the pen: ${pen()}`, pen() === `${STYLES.drawn.roughness} ${STYLES.drawn.strokeWidth} ${STYLES.drawn.fontFamily}`);
   isWhole(b, check, "redone");
   b.bob.show("icon");
   await b.hand.quiet(200);

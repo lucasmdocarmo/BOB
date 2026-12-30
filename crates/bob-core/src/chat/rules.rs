@@ -3,7 +3,7 @@
 //! They are in English whatever the language of the answers. All of them go along with every question and use the
 //! learner's plan, so each thing is said once and shortly.
 
-use super::stage;
+use super::stage::{self, About};
 use crate::Aim;
 use crate::settings::language_named;
 
@@ -84,7 +84,8 @@ numbers as plain text, as your answer's language writes them, large ones with a 
 
 const LENGTH: &str = "Be as short as the question allows. Answer what was asked, not everything you notice.";
 
-const ANSWER: &str = "Answer directly, with the reason. Where there is a choice, give the trade-off: what gets better, what \
+/// A question is answered so, also the one of "Explain".
+pub(super) const ANSWER_OF_ITS_OWN: &str = "Answer directly, with the reason. Where there is a choice, give the trade-off: what gets better, what \
 gets worse, and when to switch. If you see something far more serious than what was asked about, add one sentence about it.";
 
 /// `proposal.rs` reads the block: the chat then shows the answer as a warning.
@@ -123,9 +124,15 @@ const LAST: &str = "Reply with the answer only. Never mention your tools, files 
 pub const NO_ADDRESS: &str = "Never write the learner's email address or account name, even when asked: say that BOB keeps it \
 out of the chat.";
 
-/// The rules for one question, `about` a stage or not, with what `About` says of it. A language or a tone that is no choice of the settings counts as the
-/// default.
-pub(super) fn rules(language: &str, tone: &str, about: Option<(u8, Aim, bool)>) -> String {
+/// For a press on "Explain", where something was proposed. `prompt` puts the changes into the talk, with the ids of now.
+const EXPLAIN: &str = "The message asks about what you proposed. Your last proposal stands in the talk with its changes, one on \
+each line, with the ids in <design>, or words for what is not there. Go through these changes, the most important first: why this \
+question needs it, what else was possible, and what it costs. Take together what belongs together, name each part that is on the \
+board by its link, and propose nothing new.";
+
+/// The rules for one question, `about` a stage or not. It `explains` when it asks why something was proposed. A language or
+/// a tone that is no choice of the settings counts as the default.
+pub(super) fn rules(language: &str, tone: &str, about: Option<&About<'_>>, explains: bool) -> String {
     let language = language_named(language);
     let language = format!(
         "Language: write everything the learner reads in {language}, whatever language they, the board, the talk or these rules \
@@ -142,13 +149,18 @@ pub(super) fn rules(language: &str, tone: &str, about: Option<(u8, Aim, bool)>) 
     let last = format!("{LAST} {NO_ADDRESS}");
     let more = if about.is_some() { BY_THE_BUTTON } else { LATER };
     let changes = format!("{CHANGES}\n\n{BLOCK}\n\n{FORMS}{more}\n{FIELDS}");
-    let reading = about.map(|(number, ..)| stage::reading(number)).unwrap_or_default();
-    let task = about.map(|(number, aim, another)| stage::task(number, aim, another)).unwrap_or_default();
+    let reading = about.map(|about| stage::reading(about.stage)).unwrap_or_default();
+    let task = about.map(stage::task).unwrap_or_default();
     // Only a question is answered directly or found odd, and only its answer proposes what they agreed to. The other rules
     // say themselves how the answer begins and with which block it ends.
-    let is_question = about.is_none_or(|(_, aim, _)| aim == Aim::Ask);
-    let (changes, answer, odd) = if is_question { (changes.as_str(), ANSWER, ODD) } else { ("", "", "") };
-    let parts =
-        [TEACHER, READING, UNSEEN, &reading, changes, JUDGING, NAMING, FORM, LENGTH, answer, odd, &task, &language, tone, &last];
+    let is_question = about.is_none_or(|about| about.aim == Aim::Ask);
+    let answer = if is_question { ANSWER_OF_ITS_OWN } else { "" };
+    // An explanation has no block: with changes of its own it would take the place of the ones that it explains.
+    let (changes, odd) = if is_question && !explains { (changes.as_str(), ODD) } else { ("", "") };
+    let explain = if explains { EXPLAIN } else { "" };
+    let parts = [
+        TEACHER, READING, UNSEEN, &reading, changes, JUDGING, NAMING, FORM, LENGTH, answer, odd, &task, explain, &language, tone,
+        &last,
+    ];
     parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
 }

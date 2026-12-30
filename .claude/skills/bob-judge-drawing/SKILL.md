@@ -11,7 +11,7 @@ The learner should find the fault, not read it. A mark shows where to look and w
 
 Give these parts, in this order:
 
-1. **Verdict:** "Ready" or "Not ready yet". It is "Not ready yet" when one of these is true: a mark is a certain Mistake or Critical; something stands under Missing; a "Question, up to Critical" is about people simply using it (stage 4 under "Now or later?"). Then say which questions to answer first. Else it is "Ready", also with open questions about failures.
+1. **Verdict:** "Ready" or "Not ready yet". It is "Not ready yet" when one of these is true: a mark is a certain Mistake or Critical; something stands under Missing; a "Question, up to Critical" is about people simply using it (stage 6 under "Now or later?"). Then say which questions to answer first. Else it is "Ready", also with open questions about failures.
 2. **Right:** one to three marks. Each names the need it meets. A reason of the learner's that fits a need counts as Right, also for a part they left out.
 3. **To look at:** none to four marks on needs that suffer, ordered by the highest level each can reach, and after them one mark for all parts that no need calls for, if there are any. What doesn't fit is named in one line under Later.
 4. **Missing:** the needs that nothing in the drawing meets, each as a question. Name the need, not the part. "Nothing" is an answer.
@@ -24,12 +24,12 @@ Give these parts, in this order:
 
 | Stage | Asks |
 |---|---|
-| 1 to 3 | What it must do, the numbers, the calls and records |
-| 4 High-level design | Does each need have a part? Does it work when people use it, also when they are slow, press twice or leave? |
-| 5 Deep dives | How do the hard parts work inside? |
-| 6 Failure and growth | What if a machine, a line or another company stops? How much is lost? What at ten times as many? |
+| 1 to 5, Requirements to Data Flow | What it must do, the numbers, the records and calls, the way of one case |
+| 6 System Design | Does each need have a part? Does it work when people use it, also when they are slow, press twice or leave? |
+| 7 Enhancements | What if a machine, a line or another company stops? How much is lost? What at ten times as many? |
+| 8 Deep Dives | How do the hard parts work inside? |
 
-At stage 4, a fault of stage 6 goes under Later. When the question names it ("must not get lost"), it may be one mark, as a Question.
+At stage 6, a fault of stage 7 goes under Later. When the question names it ("must not get lost"), it may be one mark, as a Question.
 
 Every mark under "To look at" has these slots:
 
@@ -81,7 +81,7 @@ Question: short links for a small company, 200 people. Drawing: Browser, one Web
 >
 > **Missing:** Nothing.
 >
-> **Later:** What happens when the server stops belongs to stage 6.
+> **Later:** What happens when the server stops belongs to stage 7.
 >
 > **Next:** Begin with the two equal codes.
 

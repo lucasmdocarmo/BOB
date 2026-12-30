@@ -9,6 +9,30 @@
 /* Their numbers would lie on the signs. Each still says its key in its tooltip. */
 .workspace.covered .excalidraw .App-toolbar .ToolIcon__keybinding { display: none; }
 .workspace.covered .excalidraw .App-toolbar__extra-tools-trigger { padding: 5px; }
+/* Between two panels there is less still: the tools stand in two rows, and in three in the smallest window (see TIGHT
+   in canvas/floating.ts). The hint under them would lie on the style panel. */
+.workspace.covered[data-rows] .excalidraw .App-toolbar-container { grid-template-columns: minmax(0, 1fr); }
+.workspace.covered[data-rows] .excalidraw .App-toolbar { --lg-button-size: 28px; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar > .Stack_horizontal { display: flex; flex-wrap: wrap; gap: 3px; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar__divider { display: none; }
+.workspace.covered[data-rows] .excalidraw .App-toolbar__extra-tools-trigger { padding: 4px; }
+.workspace.covered[data-rows] .excalidraw .HintViewer { display: none; }
+.workspace.covered[data-rows="3"] .excalidraw .App-toolbar { --lg-button-size: 26px; }
+.workspace.covered[data-rows="3"] .excalidraw .App-toolbar > .Stack_horizontal { gap: 1px; }
+/* Under the last row the panel of styles and the list of pieces begin. Excalidraw has the panel begin at 80px, and as high as its canvas less 166. */
+.workspace.covered[data-rows="2"] { --tools: 92px; }
+.workspace.covered[data-rows="3"] { --tools: 114px; }
+.workspace.covered[data-rows] .excalidraw .App-menu__left { margin-top: calc(var(--tools) - 80px); max-height: calc(var(--high) - 86px - var(--tools)) !important; }
+/* The windows of colours and fonts open beside that panel, and would go under the chat or below a low canvas. There they stand beside the
+   panel or over it, whole on what is seen. The list of pieces makes way for them, as for the menus (board.css). */
+.workspace:is([data-low], .covered:is([data-rows], :has(> .palette.left))) .excalidraw > [data-radix-popper-content-wrapper] { position: absolute !important; top: var(--tools, 64px) !important; left: min(calc(var(--covered-left) + 236px), calc(100% - var(--covered) - 248px)) !important; max-height: calc(100% - 64px - var(--tools, 64px)); overflow: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px var(--shade); transform: none !important; }
+.workspace:is([data-low], .covered:is([data-rows], :has(> .palette.left))) .excalidraw > [data-radix-popper-content-wrapper] > div > span:last-child { display: none; }
+.workspace:is([data-low], .covered):has(.excalidraw > [data-radix-popper-content-wrapper]) > .palette { visibility: hidden; }
+/* The heads of an arrow open under their button, in the panel itself. What is below them, 44px of the window's last row and a little room, is not theirs. */
+.workspace:is([data-low], .covered[data-rows]) .excalidraw .picker { max-height: calc(var(--radix-popper-available-height) - 52px); overflow: auto; }
+/* Beside a list at the left that panel begins 188px further on, and the window can end 452px from the left of what is seen. */
+.workspace.covered[data-rows]:has(> .palette.left) .excalidraw .picker { margin-left: min(0px, calc(var(--wide) - 460px)); }
+.workspace:is([data-low], .covered):has(.excalidraw .picker) > .palette { visibility: hidden; }
 /* Its zoom buttons, and its bar in the layout for a low window. */
 .workspace .excalidraw .App-menu_bottom { margin-left: var(--covered-left, 0px); }
 .workspace .excalidraw .App-bottom-bar { left: var(--covered-left, 0px); }
@@ -31,6 +55,8 @@
 /* The ring around what an answer names: outside of it on every side, and on a line of the canvas's own colour. */
 .layer > .lit { position: absolute; top: 0; left: 0; }
 .lit::before { content: ""; position: absolute; inset: -8px; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 0 0 2px var(--canvas), inset 0 0 0 2px var(--canvas); }
+/* What an explanation in the chat names: a wide band, and no line. */
+.layer > .glow { position: absolute; top: 0; left: 0; overflow: hidden; pointer-events: none; fill: none; stroke: var(--open); stroke-linecap: round; stroke-linejoin: round; opacity: .5; }
 /* What Claude proposes. The marks lie over the drawing and take no press. Each says what it is by its shape and its sign, and
    its colour only helps. The signs and the words keep their size at any zoom; the new piece has the size that it will have. */
 .layer > .step-mark { position: absolute; top: 0; left: 0; }
@@ -108,3 +134,21 @@
 @container (max-width: 48px) or (max-height: 48px) { .grip { display: none; } }
 /* The group as it will be. */
 .new-size { position: absolute; border: 1.5px dashed var(--ink); border-radius: 8px; }
+
+/* The colours of a family of pieces, small: in the key and in the palette. */
+.family-dot { flex: none; width: 10px; height: 10px; border: 2px solid; border-radius: 3px; }
+/* The key of the colours, beside Excalidraw's zoom buttons and as low as they are, and with their ground: the drawing goes on under it.
+   Where one line has no room it goes on above it, and between two panels there is no room for it at all. */
+.colour-key { position: absolute; z-index: 3; right: calc(var(--covered, 0px) + 12px); bottom: 1rem; left: calc(var(--covered-left, 0px) + 254px); container-type: inline-size; pointer-events: none; color: #1e1e1e; font-size: 12px; line-height: 16px; }
+.colour-key[data-look="dark"] { color: #e6e6e6; }
+.colour-key > div { box-sizing: border-box; width: fit-content; min-height: 36px; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: 8px; background: #ececf4; pointer-events: auto; }
+.colour-key[data-look="dark"] > div { background: #232329; }
+@container (max-width: 400px) { .colour-key > div { display: none; } }
+.colour-key ul { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+.colour-key li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.colour-key button { flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; pointer-events: auto; }
+.colour-key button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+/* The phone layout has a bar in the whole width there. */
+.canvas:has(.excalidraw--mobile) .colour-key { bottom: 76px; left: calc(var(--covered-left, 0px) + 12px); }
+/* Excalidraw's zen mode takes its own buttons away too, and has the one that ends it in that corner. */
+.canvas:has(.disable-zen-mode--visible) .colour-key { display: none; }

@@ -1,0 +1,83 @@
+/* Home: the questions of system design, then the list of boards, the Trash and the icon packs, in one column. */
+.home { flex: 1; overflow: auto; padding: 44px 0 60px; }
+.home > section { width: 820px; max-width: calc(100% - 40px); margin: 0 auto; }
+.home h1 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 680; letter-spacing: -.01em; }
+.home h2 { margin: 26px 0 8px; font-size: 15px; font-weight: 650; }
+.head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.home .error { margin: 0 0 14px; padding: 8px 10px; border: 1px solid var(--critical); border-radius: 8px; overflow-wrap: anywhere; }
+.rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.row .open { flex: 1 1 auto; padding: 6px 0; border: 0; background: none; text-align: left; font-size: 15px; font-weight: 550; overflow-wrap: anywhere; }
+.row .open:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* As high as the name it stands in for, so the row does not jump when it appears. */
+.row .rename { flex: 1; width: auto; padding: 5px 8px; font-size: 15px; font-weight: 550; }
+.row .title { flex: 1; overflow-wrap: anywhere; }
+.row small { flex: none; font-size: 13px; color: var(--soft); }
+.row .acts { flex: none; display: flex; gap: 2px; }
+.row > .btn { flex: none; }
+/* Of a board that is an attempt at a question. It takes the room that the learner's own name of the board leaves, never less than
+   its stage needs, and goes while the name is changed. (Were it to shrink beside the name, the name would lose a hair and wrap.) */
+.row .attempt { flex: 1000 1 0; min-width: 135px; max-width: max-content; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .rename ~ .attempt { display: none; }
+
+/* A question: the names, how hard they are and what they are about stand under one another. The buttons take what they need, and
+   what a question is about gives way: "Remove" that asks makes no row higher. */
+.challenges .row { display: grid; grid-template-columns: 150px 50px minmax(0, 1fr) auto; }
+/* Two lines of it at most. All of it is in its tooltip. */
+.challenges .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; font-weight: 550; }
+.challenges .brief { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+.challenges .acts { align-items: center; }
+.challenges .stage { margin-right: 10px; }
+/* Only there to hold back a press. */
+.challenges .remove { display: contents; }
+/* The one that has just been written. */
+.challenges .row:focus { background: var(--raise); }
+.challenges .more { margin: 8px 0 0; }
+.challenges .more .btn { margin-left: -12px; }
+
+/* The box for the learner's own question. It grows with what is typed (see challenge.css), up to a point. */
+.own-question { position: relative; margin-top: 14px; }
+.wish { display: flex; align-items: flex-start; gap: 10px; }
+.wish .grows { flex: 1; }
+.wish .grows::after, .wish .grows > textarea { box-sizing: border-box; min-height: 37px; max-height: 220px; }
+.wish .grows::after { overflow: hidden; }
+.wish > .btn { flex: none; min-height: 37px; }
+.going { display: flex; align-items: center; gap: 12px; }
+.going:has(.btn, .doing:not(:empty)) { margin-top: 10px; }
+.going .doing { margin: 0; }
+.going [aria-disabled="true"] { cursor: default; opacity: .5; }
+/* What has come to lie under a pointer that rests takes no press of it (src/home/useMovedUnder.ts). A key still presses it, so the others stay as they are. */
+.home :is(.remove[data-held] > .btn, .wish > .btn[data-held]):hover { cursor: default; opacity: .5; }
+.home .own-question > .error { margin: 10px 0; }
+.own-question :is(.before, .not-ready) { margin: 14px 0 0; }
+/* In the room before "Your boards", so that nothing moves when it comes and goes. */
+.own-question > .waits { position: absolute; top: 100%; left: 0; margin: 6px 0 0; font-size: 12px; line-height: 16px; }
+.boards { padding-top: 40px; }
+
+.trash > p { margin: 14px 0 0; }
+.trash > p:first-child { margin-top: 26px; }
+/* A quiet button has no edge: this puts its words, not its padding, in line with the rows. */
+.trash > p:first-child .btn { margin-left: -12px; }
+/* The icon packs, folded like the Trash. */
+.packs > p { margin: 14px 0 0; }
+.packs > p:first-child { margin-top: 12px; }
+.packs > p:first-child .btn { margin-left: -12px; }
+.packs > .soft { margin: 6px 0 12px; }
+.packs > .error { margin: 0 0 14px; }
+/* Columns, so that the names, the lines and the buttons stand under one another. The last one is wide enough for a
+   "Remove" that asks. */
+.packs .row { display: grid; grid-template-columns: minmax(0, 1fr) 230px 270px; }
+.packs > .add { display: flex; align-items: baseline; gap: 12px; }
+.packs > .add .btn { flex: none; }
+.packs > .add span { overflow-wrap: anywhere; }
+/* Said to a screen reader only: which pack or question a button is for, where the row shows it. */
+.packs .btn, .challenges .btn { position: relative; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Too narrow for columns: the line and the buttons go below the name. */
+@media (max-width: 720px) {
+  .packs .row { grid-template-columns: minmax(0, 1fr); gap: 2px; justify-items: start; padding: 10px 4px; }
+  .packs .row .acts { margin-left: -12px; flex-wrap: wrap; }
+  .challenges .row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 4px; }
+  .challenges .brief, .challenges .acts { grid-column: 1 / -1; }
+  .challenges .acts { flex-wrap: wrap; }
+}

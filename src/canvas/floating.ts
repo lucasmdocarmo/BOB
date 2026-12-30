@@ -42,6 +42,11 @@ type Side = "above" | "below";
 /** Left free at the canvas's edges, and what stands there: Excalidraw's tools above and its zoom buttons below. */
 const EDGE = 8;
 const TOOLS = 64;
+/** Where less than this is seen of a canvas that lies under something, its tools stand in two rows, and in three where it is less than the second: seven of the thirteen no longer fit beside each other (see pieces.css). */
+export const TIGHT = { two: 600, three: 358 };
+const [TWO_ROWS, THREE_ROWS] = [92, 114];
+/** Under the last row of the tools, with a little room, where so much of the canvas is seen. The same as `--tools` in pieces.css. */
+export const underTools = (seen: number): number => (seen >= TIGHT.two ? TOOLS : seen >= TIGHT.three ? TWO_ROWS : THREE_ROWS);
 /** In the phone layout its bar at the bottom is higher than those buttons, and three of its tools stand at the right edge. */
 const PHONE = { below: 72, right: 33 };
 /** So far from its side the palette reaches, and as wide is Excalidraw's style panel with its margin. */
@@ -71,7 +76,8 @@ export function freeRoom({ width, height, covered = 0, coveredLeft = 0, palette 
   const isNarrow = isPhone({ width, height });
   const left = (palette === "left" ? PALETTE : 0) + (panel && !isNarrow ? PANEL : 0);
   const right = palette === "right" ? PALETTE : isNarrow ? PHONE.right : 0;
-  return { left: coveredLeft + left + EDGE, top: TOOLS, right: width - covered - right - EDGE, bottom: height - (isNarrow ? PHONE.below : TOOLS) };
+  const top = isNarrow ? TOOLS : underTools(width - covered - coveredLeft);
+  return { left: coveredLeft + left + EDGE, top, right: width - covered - right - EDGE, bottom: height - (isNarrow ? PHONE.below : TOOLS) };
 }
 
 const isMeeting = (one: Area, other: Area): boolean => one.left < other.right && one.right > other.left && one.top < other.bottom && one.bottom > other.top;

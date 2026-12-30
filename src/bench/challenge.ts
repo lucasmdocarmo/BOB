@@ -12,7 +12,7 @@ type Page = Window & typeof globalThis;
 
 const NOTE = "Draw it on the canvas. Write here what a drawing cannot say.";
 const PLAIN = "Payments";
-const STORES = ["bob.view", "bob.chat", "bob.palette.place", "bob.noted"];
+const STORES = ["bob.view", "bob.chat", "bob.palette.place", "bob.noted", "bob.aside", "bob.theme", "bob.widths"];
 const DOCUMENT = 340;
 const CHAT = 340;
 
@@ -277,8 +277,8 @@ const opened: Scenario = async ({ check }) => {
     const marks = (all: HTMLElement[]) => all.map((each) => `${each.dataset.ready ?? ""}${each.querySelector("svg.tick") ? " tick" : ""}${each.querySelector("svg.open-ring") ? " ring" : ""}`).join();
     check(`a ready one has a tick, one that is not ready yet a mark of another shape, and one without a review none: ${marks(numbers)}`, marks(numbers) === "true tick,false ring,,,,,,,");
     const headings = app.all(".document .stage h2 button");
-    check(`and so in the document, with words: ${headings.map((each) => each.textContent).join(" / ")}`, marks(headings) === "true tick,false ring,,,,,,," && /Requirements\s*Ready$/.test(headings[0]!.textContent!) && /Back of the envelope\s*Not ready yet$/.test(headings[1]!.textContent!) && headings[2]!.textContent === "3 Core entities");
-    check(`the attempt opens in its stage: ${app.current()}`, app.current() === "System design");
+    check(`and so in the document, with words: ${headings.map((each) => each.textContent).join(" / ")}`, marks(headings) === "true tick,false ring,,,,,,," && /Requirements\s*Ready$/.test(headings[0]!.textContent!) && /Back of The Envelope\s*Not ready yet$/.test(headings[1]!.textContent!) && headings[2]!.textContent === "3 - Core Entities");
+    check(`the attempt opens in its stage: ${app.current()}`, app.current() === "System Design");
     const forClaude = app.all(".document .stage-buttons .btn").map((each) => each.textContent).join();
     check(`the two buttons are under the document: ${forClaude}`, forClaude === "Solve This Stage,Submit Answer");
     check(`the focus is on the drawing: ${app.focused()?.className}`, isIn(app, ".excalidraw"));
@@ -290,22 +290,22 @@ const opened: Scenario = async ({ check }) => {
     check("the open one shows its question, a field and what a drawing cannot say", inStage(6).textContent!.includes("Draw how a post reaches") && inStage(6).textContent!.includes(NOTE) && inStage(6).contains(app.field()));
     check(`the others show what was written: "${inStage(2).querySelector(".written")?.textContent}"`, inStage(2).querySelector(".written")?.textContent === "10 million readers a day, 40 posts a second." && app.all(".document textarea").length === 1);
 
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
     const { stage } = await app.kept();
-    check(`by its number: ${app.current()}, and the library has stage ${stage}`, app.current() === "Back of the envelope" && stage === 2);
+    check(`by its number: ${app.current()}, and the library has stage ${stage}`, app.current() === "Back of The Envelope" && stage === 2);
     check(`the focus is in its field, at the end of the words: ${app.field()?.selectionStart}`, app.focused() === app.field() && app.field()?.value === "10 million readers a day, 40 posts a second." && app.field()?.selectionStart === app.field()?.value.length);
     check("a written stage says nothing of the canvas", !inStage(2).textContent!.includes(NOTE));
-    await app.press(app.button("4 API and interfaces", ".document"));
-    check(`by its name in the document: ${app.current()}, library ${(await app.kept()).stage}`, app.current() === "API and interfaces" && (await app.kept()).stage === 4 && app.focused() === app.field());
+    await app.press(app.button("4 - API Design", ".document"));
+    check(`by its name in the document: ${app.current()}, library ${(await app.kept()).stage}`, app.current() === "API Design" && (await app.kept()).stage === 4 && app.focused() === app.field());
     for (const each of [5, 7, 8]) {
       await app.stage(STAGES[each - 1]!);
       check(`stage ${each} is answered on the canvas too`, inStage(each).textContent!.includes(NOTE));
     }
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
 
     await app.start();
     await app.open("News feed");
-    check(`after a new start of the page the attempt opens where it was: ${app.current()}`, app.current() === "Back of the envelope");
+    check(`after a new start of the page the attempt opens where it was: ${app.current()}`, app.current() === "Back of The Envelope");
     check(`and its field shows: ${app.isReached(app.field())}`, app.isReached(app.field()));
     void b;
 
@@ -324,7 +324,7 @@ const opened: Scenario = async ({ check }) => {
     refuses = "";
     await app.press(app.button("Try again", ".line"));
     await until("row of stages", () => app.find(".stage-bar"));
-    check(`"Try again" brings them, and the canvas stays the same one: "${app.line()}"`, app.current() === "Back of the envelope" && app.find(".document") !== null && app.find(".canvas") === canvasNow && app.line() === "");
+    check(`"Try again" brings them, and the canvas stays the same one: "${app.line()}"`, app.current() === "Back of The Envelope" && app.find(".document") !== null && app.find(".canvas") === canvasNow && app.line() === "");
   });
 };
 
@@ -426,7 +426,7 @@ const typed: Scenario = async ({ check }) => {
     }
 
     // Two stages, one after the other.
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     await app.type("The feed of a writer");
     await app.stage("Requirements");
     await app.press(app.button("Boards"));
@@ -453,10 +453,10 @@ const refusing: Scenario = async ({ check }) => {
     check(`"Stay here" gives the focus back to the field: ${failing.focused()?.tagName}`, failing.question() === null && failing.focused() === failing.field() && !failing.isHome());
     await failing.press(failing.button("Boards"));
     await until("question", failing.question);
-    await failing.stage("Back of the envelope");
-    check(`a stage that is opened by its number while the question stands takes no focus from it: ${failing.focused()?.className}`, failing.current() === "Back of the envelope" && failing.question() !== null && isIn(failing, ".unsaved"));
+    await failing.stage("Back of The Envelope");
+    check(`a stage that is opened by its number while the question stands takes no focus from it: ${failing.focused()?.className}`, failing.current() === "Back of The Envelope" && failing.question() !== null && isIn(failing, ".unsaved"));
     await failing.press(failing.button("Stay here"));
-    check(`"Stay here" then gives it to the field of that stage: ${failing.focused()?.className}`, failing.question() === null && failing.current() === "Back of the envelope" && failing.focused() === failing.field());
+    check(`"Stay here" then gives it to the field of that stage: ${failing.focused()?.className}`, failing.question() === null && failing.current() === "Back of The Envelope" && failing.focused() === failing.field());
     // Whoever writes a guess in the chat loses that field with another stage.
     await failing.press(failing.button("Solve This Stage"));
     await until("guess", () => failing.find(".guess textarea"));
@@ -509,7 +509,7 @@ const refusing: Scenario = async ({ check }) => {
     check(`under its field too: "${failing.find(".document [role=alert]")?.textContent}"`, failing.find(".document [role=alert]")?.textContent === why);
     check(`and the field says that it is wrong, and why: "${tiedTo(failing)}"`, failing.field()!.getAttribute("aria-invalid") === "true" && tiedTo(failing).endsWith(why));
     // With another stage open the bar says it still, so the stage that it is about has to say it too.
-    await failing.stage("Back of the envelope");
+    await failing.stage("Back of The Envelope");
     const says = failing.sections().map((each) => each.textContent!.includes(why));
     check(`with another stage open its own says so: ${says.join()}`, says.join() === "true,false,false,false,false,false,false,false,false" && failing.state() === `Not saved: ${why}Make it shorter`);
     void b;
@@ -606,7 +606,7 @@ const truth: Scenario = async ({ check }) => {
     await until("saved words", () => app.state() !== "" && !app.state().startsWith("Not saved: ") && app.state() !== "Saving");
     await wait(100);
     check(`once the words are saved it goes by itself: "${unsaved(app)}", and the board is still there`, app.question() === null && (await isKept("One")) && !app.isHome());
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
     check("and the board is whole again: a stage takes the focus, and the chat can be reached", app.focused() === app.field() && app.find(".chat")?.closest("[inert]") === null);
     await app.stage("Requirements");
 
@@ -703,11 +703,11 @@ const broken: Scenario = async ({ check }) => {
     mend();
     await until("saved words", () => app.state() === "Saved");
     check(`they can be written on, and are saved: "${(await app.kept()).answers[0]!.text}", "${message()}"`, (await app.kept()).answers[0]!.text === "Kept here" && message() === "This board could not be shown. Nothing was lost.");
-    await app.stage("Back of the envelope");
-    check("another stage opens", app.current() === "Back of the envelope" && app.focused() === app.field());
+    await app.stage("Back of The Envelope");
+    check("another stage opens", app.current() === "Back of The Envelope" && app.focused() === app.field());
     await app.resize(960, 650);
     const buttons = app.all(".message button");
-    check(`in a narrow window the message stands beside the document: ${app.span(".message")}`, app.span(".document") === `0 to ${DOCUMENT}` && app.find(".message")!.getBoundingClientRect().left >= DOCUMENT && buttons.length === 2 && buttons.every(app.isReached));
+    check(`in a narrow window the message stands beside the document: ${app.span(".message")}`, app.span(".document") === `0 to ${DOCUMENT}` && app.find(".message")!.getBoundingClientRect().left >= DOCUMENT && buttons.length === 1 && buttons.every(app.isReached));
     await app.press(app.button("Boards", ".message"));
     await until("list", app.isHome);
     await app.open("News feed");
@@ -743,7 +743,7 @@ const linesIn: Scenario = async ({ check }) => {
     const lines = async () => {
       await until("Claude", () => app.find(".chat") && !/Looking for Claude/.test(app.find(".asking")?.textContent ?? ""));
       await app.press(app.button("Solve This Stage"));
-      await app.press(app.button("Skip the guess", ".guess"));
+      await app.press(app.button("Show me the Answer", ".guess"));
       await app.press(await until("card", () => app.all(".proposed button").find((each) => each.textContent === "Apply")));
       await app.press(app.field()!);
       return app.field()!.value;
@@ -754,7 +754,7 @@ const linesIn: Scenario = async ({ check }) => {
     const back = [...(await stepped(app, "undo", 3)), ...(await stepped(app, "redo", 3))];
     check(`lines came under the words, and neither undo nor redo puts old words between them: ${JSON.stringify([...new Set(back)])}`, first.startsWith("40 reads a second\n- ") && back.every((each) => each === first));
 
-    await app.stage("Back of the envelope");
+    await app.stage("Back of The Envelope");
     await words("old idea");
     for (const name of ["selectAll", "delete"]) app.page().document.execCommand(name);
     await wait(60);
@@ -822,7 +822,7 @@ const brokenBeside: Scenario = async ({ check }) => {
   let slow = 0;
   const app = await inApp({ width: 1512, height: 860 }, "attempt=1", (own) => ({ save_answer: async (ask) => (await wait(slow), own.save_answer(ask)) }));
   await during(check, app, async () => {
-    for (const [ms, stage, first] of [[0, "Requirements", "One"], [600, "Back of the envelope", "Three"]] as const) {
+    for (const [ms, stage, first] of [[0, "Requirements", "One"], [600, "Back of The Envelope", "Three"]] as const) {
       slow = ms;
       const b = await app.open("News feed");
       await app.stage(stage);
@@ -856,17 +856,17 @@ const refusedStage: Scenario = async ({ check }) => {
   }));
   await during(check, app, async () => {
     await app.open("News feed");
-    await app.stage("Deep dives");
+    await app.stage("Deep Dives");
     await app.type("Words in five");
     const there = app.field();
-    check(`the stage opens, and BOB says that it was not kept: "${app.line()}"`, app.current() === "Deep dives" && app.line().startsWith("The disk is full.") && (await app.kept()).stage === 2);
+    check(`the stage opens, and BOB says that it was not kept: "${app.line()}"`, app.current() === "Deep Dives" && app.line().startsWith("The disk is full.") && (await app.kept()).stage === 2);
     await app.press(app.button("Try again", ".line"));
     await wait(200);
-    check(`refused again, the learner stays where they write: ${app.current()}, "${app.line()}"`, app.current() === "Deep dives" && app.line().startsWith("The disk is full.") && app.field() === there && app.focused() === there);
+    check(`refused again, the learner stays where they write: ${app.current()}, "${app.line()}"`, app.current() === "Deep Dives" && app.line().startsWith("The disk is full.") && app.field() === there && app.focused() === there);
     fails = false;
     await app.press(app.button("Try again", ".line"));
     await until("end of the line", () => app.line() === "");
-    check(`"Try again" keeps the stage: ${app.current()}, in the library ${(await app.kept()).stage}`, app.current() === "Deep dives" && (await app.kept()).stage === 8);
+    check(`"Try again" keeps the stage: ${app.current()}, in the library ${(await app.kept()).stage}`, app.current() === "Deep Dives" && (await app.kept()).stage === 8);
     check(`the field and the focus are as they were: "${app.field()?.value}", ${app.focused()?.tagName}`, app.field() === there && app.focused() === there && there?.value === "Words in five");
   });
 };
@@ -879,10 +879,7 @@ const answers = inTurn(typed, linesIn, lateWords, refusing, leavingKeys, truth, 
 
 /** The document, both, or the canvas, in windows of three widths. */
 const viewed: Scenario = async ({ check }) => {
-  const app = await inApp({ width: 1512, height: 860 }, "attempt=6", () => ({
-    board_versions: () => [{ id: "v1", reason: "auto", elements: 3, drawn_at: 1_700_000_000, kept_at: 1_700_000_000 }],
-    board_version: () => ({ scene: drawing(), files: [] }),
-  }));
+  const app = await inApp({ width: 1512, height: 860 }, "attempt=6");
   await during(check, app, async () => {
     localStorage.setItem("bob.chat", "shown");
     await app.start();
@@ -990,8 +987,8 @@ const viewed: Scenario = async ({ check }) => {
     await app.press(app.field()!);
     await app.view("Canvas");
     check(`in Canvas the focus is the drawing's: ${app.focused()?.className}`, isIn(app, ".excalidraw"));
-    await app.stage("Deep dives");
-    check(`a stage opened by its number there leaves it so: ${app.current()}`, app.current() === "Deep dives" && isIn(app, ".excalidraw") && app.find(".document") === null);
+    await app.stage("Deep Dives");
+    check(`a stage opened by its number there leaves it so: ${app.current()}`, app.current() === "Deep Dives" && isIn(app, ".excalidraw") && app.find(".document") === null);
 
     // Undo from the messages of the chat is for the drawing, but not while nobody sees it.
     await app.view("Both");
@@ -1022,27 +1019,8 @@ const viewed: Scenario = async ({ check }) => {
     await app.open(PLAIN);
     check("a board of its own knows nothing of it", app.find(".document") === null && !app.find(".work")!.inert && isIn(app, ".excalidraw"));
     await app.press(app.button("Boards"));
-    b = await app.open("News feed");
-
-    // Earlier versions beside it, and one that is looked at.
-    for (const [width, view, beside] of [[1512, "Document", "0 to 340"], [1512, "Both", "0 to 340"], [1409, "Both", ""], [1320, "Document", ""], [960, "Both", ""]] as const) {
-      await app.resize(width, 860);
-      await app.view(view);
-      await chatIs(true);
-      await app.press(app.button("Earlier versions"));
-      const where = app.find(".document") ? app.span(".document") : "";
-      check(`${width}, ${view}, with Earlier versions: the document ${where || "makes way"}, the chat too, and the canvas is in reach`, where === beside && app.find(".side") !== null && app.find(".chat") === null && !app.find(".work")!.inert);
-      await app.press(app.button("Earlier versions"));
-      check(`${width}, ${view}: closed, they are back`, app.find(".document") !== null && app.find(".chat") !== null);
-    }
-    await app.resize(1512, 860);
-    await app.press(app.button("Earlier versions"));
-    await app.press(await until("version", () => app.find(".ver")));
-    await until("strip", () => app.find(".strip"));
-    check("an earlier version hides the row and the document", app.find(".stage-bar") === null && app.find(".document") === null);
-    await app.press(app.button("Close", ".strip"));
-    await until("row", () => app.find(".stage-bar"));
-    check(`closed, they are back: ${app.current()}`, app.current() === "Deep dives" && app.find(".document") !== null);
+    await app.open("News feed");
+    check(`back on the attempt all is as it was: ${app.current()}, ${app.span(".document")}`, app.current() === "Deep Dives" && app.span(".document") === "0 to 1320");
   });
 };
 
@@ -1058,7 +1036,7 @@ const lowWindow: Scenario = async ({ check }) => {
     if (app.find(".chat")) await app.press(app.button("Chat"));
     for (const name of ["Both", "Canvas"]) {
       await app.view(name);
-      await app.stage(app.current() === "Deep dives" ? "Back of the envelope" : "Deep dives");
+      await app.stage(app.current() === "Deep Dives" ? "Back of The Envelope" : "Deep Dives");
       await until("line", () => app.line() !== "");
       await b.hand.quiet();
       const tools = app.all(".App-toolbar :is(label.ToolIcon, button), .App-bottom-bar :is(label.ToolIcon, button), .mobile-misc-tools-container :is(label, button)").filter((each) => each.getBoundingClientRect().width > 0 && app.page().getComputedStyle(each).visibility === "visible");
@@ -1084,7 +1062,7 @@ const guide: Scenario = async ({ check }) => {
     await app.open("News feed");
     const guideButton = () => app.all(".document button").find((each) => /marking guide/.test(each.textContent ?? ""));
     check("in stage 7 there is no guide, and nothing was asked for", guideButton() === undefined && !app.asked.includes("marking_guide"));
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     check(`in stage 9 there is: "${guideButton()?.textContent}", and nothing was asked for yet`, guideButton()?.textContent === "Show the marking guide" && !app.asked.includes("marking_guide"));
     refuses = "The disk cannot be read.";
     await app.press(guideButton()!);
@@ -1095,9 +1073,9 @@ const guide: Scenario = async ({ check }) => {
     check("under each stage stands what a good answer covers, and the common mistakes", texts.every((text, i) => text.includes("What a good answer covers") && text.includes(`what a good answer to "${STAGES[i]}" says first`) && text.includes("Common mistakes") && text.includes(`Skipping "${STAGES[i]}"`)));
     check("and the deep dives", texts[7]!.includes("Fan out") && texts[7]!.includes("How fan out works, and what it costs") && texts[7]!.includes("Ranking"));
     check(`the button hides it again: "${guideButton()?.textContent}"`, guideButton()?.textContent === "Hide the marking guide" && app.find(".document [role=alert]") === null);
-    await app.stage("Failures, security, growth and resilience");
+    await app.stage("Enhancements");
     check("back in stage 7 it is gone", guideButton() === undefined && !app.find(".document")!.textContent!.includes("What a good answer covers"));
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     check(`and in stage 9 it is there again, as it was left: "${guideButton()?.textContent}"`, guideButton()?.textContent === "Hide the marking guide" && app.find(".document")!.textContent!.includes("What a good answer covers"));
     await app.press(guideButton()!);
     check("hidden, it is gone", !app.find(".document")!.textContent!.includes("What a good answer covers"));
@@ -1112,7 +1090,7 @@ const guide: Scenario = async ({ check }) => {
     app.commands.start_challenge({ id: "parking-garage" });
     await app.start();
     await app.open("Parking garage");
-    await app.stage("Any questions?");
+    await app.stage("Any Questions?");
     await app.press(guideButton()!);
     const own = app.all(".document .guide");
     const said = own.map((each) => [...each.querySelectorAll("h3, h4")].map((heading) => heading.textContent).join(" + "));

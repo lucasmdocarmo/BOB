@@ -1,6 +1,6 @@
-//! The chat of a board: what was said, a question, Stop, and what became of a proposal.
+//! The chat of a board: what was said, a question, Stop, what became of a proposal, and the steps that teach a stage.
 
-use bob_core::{ChatMessage, News, ProposalState, Result, now};
+use bob_core::{ChatMessage, News, ProposalState, Result, Teaching, now};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -51,6 +51,14 @@ pub struct SettleProposal {
     pub state: ProposalState,
 }
 
+/// The stage of a board whose steps are meant.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TeachingOf {
+    pub board_id: String,
+    pub stage: u8,
+}
+
 #[tauri::command(async)]
 pub fn chat(library: State<Library>, ask: ChatOf) -> Result<Vec<ChatMessage>> {
     library.with(|db| db.chat(&ask.board_id))
@@ -86,4 +94,9 @@ pub fn stop_chat(asking: State<Asking>, ask: StopChat) {
 #[tauri::command(async)]
 pub fn settle_proposal(library: State<Library>, ask: SettleProposal) -> Result<()> {
     library.with(|db| db.settle_proposal(&ask.message_id, ask.state))
+}
+
+#[tauri::command(async)]
+pub fn teaching(library: State<Library>, ask: TeachingOf) -> Result<Option<Teaching>> {
+    library.with(|db| db.teaching(&ask.board_id, ask.stage))
 }

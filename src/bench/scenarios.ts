@@ -17,22 +17,35 @@ import { PIECE, pieceSkeletons } from "../pieces/piece.ts";
 import { chosenInMenu } from "../editMenu.ts";
 import type { Snapshot } from "../saving/saver.ts";
 import { ASKED } from "./ask.ts";
+import { ASIDE } from "./aside.ts";
+import { FINAL } from "./final.ts";
 import { CHALLENGES } from "./challenge.ts";
 import { FINISHING } from "./finish.ts";
 import { METHOD } from "./method.ts";
 import { NOTES } from "./notes.ts";
+import { AGAIN } from "./again.ts";
+import { ENDING } from "./ending.ts";
 import { SOLVING } from "./solve.ts";
 import { STOPPING } from "./stop.ts";
 import { docking } from "./dock.ts";
+import { CLEAR } from "./clear.ts";
 import { DRAWN_BOARDS, twelve } from "./drawn.ts";
+import { FAMILY_BOARDS } from "./families.ts";
 import { framing } from "./frame.ts";
 import { wait, type Hand, type Spot } from "./hand.ts";
 import { LESSON } from "./lesson.ts";
+import { GROWING } from "./growing.ts";
+import { COMMENTS } from "./comments.ts";
 import { OVER_BOARD } from "./lessonBoard.ts";
 import { AT_HOME } from "./home.ts";
 import { JOINED } from "./join.ts";
 import { LIT } from "./lit.ts";
 import { TALK } from "./talk.ts";
+import { TEACHING } from "./teach.ts";
+import { EXPLAINING } from "./explain.ts";
+import { LOOPS } from "./loops.ts";
+import { WINDOW } from "./window.ts";
+import { EDGES } from "./edges.ts";
 import { PACKED } from "./packs.ts";
 import { PANEL } from "./panel.ts";
 import { PROPOSED } from "./propose.ts";
@@ -3629,12 +3642,12 @@ function strangers(b: Bench): string[] {
   const other = LOOKS[look === "dark" ? "light" : "dark"];
   const theirs = [other.outer.fill, other.outer.line, other.inner.fill, other.inner.line];
   const found = all(b).filter((e) => e.strokeColor === other.ink || (!e.isDeleted && [e.strokeColor, e.backgroundColor].some((colour) => theirs.includes(colour ?? ""))));
-  const page = document.documentElement.classList.contains("light") ? "light" : "dark";
+  const around = document.querySelector(".work")!.classList.contains("on-light") ? "light" : "dark";
   return [
     ...found.map((e) => e.id),
     ...(penOf(b) === other.ink ? ["the pen"] : []),
     ...(b.bob.view().look === look ? [] : [`what BOB shows is ${b.bob.view().look}`]),
-    ...(page === look ? [] : [`the page is ${page}`]),
+    ...(around === look ? [] : [`what lies over it is ${around}`]),
   ];
 }
 
@@ -4242,6 +4255,8 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   look: looking,
   shown: showing,
   ...DRAWN_BOARDS,
+  ...CLEAR,
+  ...FAMILY_BOARDS,
   ...PANEL,
   ...ASKED,
   wide: widening,
@@ -4254,12 +4269,23 @@ export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   ...TALK,
   ...PROPOSED,
   ...CHALLENGES,
+  ...ASIDE,
+  ...FINAL,
   ...FINISHING,
   ...METHOD,
+  ...WINDOW,
+  ...EDGES,
   ...NOTES,
   ...SOLVING,
+  ...ENDING,
+  ...AGAIN,
   ...STOPPING,
   ...AT_HOME,
   ...LESSON,
   ...OVER_BOARD,
+  ...TEACHING,
+  ...EXPLAINING,
+  ...LOOPS,
+  ...GROWING,
+  ...COMMENTS,
 };

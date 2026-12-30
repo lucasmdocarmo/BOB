@@ -6,7 +6,7 @@ import { LOOKS } from "../pieces/look.ts";
 import { layoutOf, pieceSkeletons, type Measure } from "../pieces/piece.ts";
 import { looksFor, type Step } from "../pieces/propose.ts";
 import { pairOf, waysOf } from "../pieces/proposed.ts";
-import { STYLES } from "../pieces/style.ts";
+import { LINES, STYLES } from "../pieces/style.ts";
 import { WORDS, wordsAlong } from "../pieces/ways.ts";
 import type { Sketch } from "./lesson.ts";
 
@@ -18,7 +18,7 @@ export type Drawing = { elements: Skeleton[]; box: Place; places: Map<string, Pl
 export const arrowId = (pair: string): string => `arrow-${pair.replace(" ", "--")}`;
 
 const { ink } = LOOKS.light;
-const { roughness, fontFamily } = STYLES.drawn;
+const { fontFamily } = STYLES.drawn;
 
 /** A drawing as the steps of a proposal, for an empty board. */
 export function asSteps({ pieces, joints }: Sketch): Step[] {
@@ -27,7 +27,7 @@ export function asSteps({ pieces, joints }: Sketch): Step[] {
   return [...adds, ...connects].map((step, by) => ({ ...step, by }));
 }
 
-/** A drawing of a lesson: always drawn by hand, dark on white. It throws for a part that is not in the catalogue. */
+/** A drawing of a lesson: always drawn by hand, on white. It throws for a part that is not in the catalogue. */
 export function drawingOf(sketch: Sketch, measure: Measure): Drawing {
   const places = new Map<string, Place>();
   const pieces = sketch.pieces.flatMap(({ key, entry: of, name, x, y, details }) => {
@@ -62,8 +62,7 @@ export function drawingOf(sketch: Sketch, measure: Measure): Drawing {
       elbowed: true,
       endArrowhead: "arrow",
       strokeColor: ink,
-      strokeWidth: 1,
-      roughness,
+      ...LINES.drawn,
       strokeStyle: joint.later ? "dashed" : "solid",
       label: { text: joint.says, fontSize: WORDS.font, fontFamily, strokeColor: ink },
     }];

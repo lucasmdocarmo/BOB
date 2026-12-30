@@ -1,0 +1,44 @@
+[workspace]
+members = ["crates/bob-core", "src-tauri"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+quick-xml = "0.42"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tauri = { version = "2", features = [] }
+tauri-build = { version = "2", features = [] }
+tempfile = "3"
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stdout = "warn"
+allow_attributes_without_reason = "warn"
+
+[profile.release]
+# Not `true`: the strip tool of Rust 1.96 can leave a table 4 bytes off (with an odd number of indirect symbols), and
+# macOS 27 then refuses to load the library: `can't find crate for zeroize_derive`. It costs a few megabytes.
+strip = false

@@ -1,5 +1,6 @@
 // What a selection is. Excalidraw knows only which elements are selected; BOB's bar, layer and keys ask what they make up.
 import { bobOf, roleOf, type Body, type Box, type El, type Group } from "./bob.ts";
+import { withoutComments } from "./comment.ts";
 import { contentsOf, partsOf, pressed } from "./nesting.ts";
 
 type Ids = ReadonlySet<string>;
@@ -35,7 +36,7 @@ export function ledTo(id: string, all: readonly El[]): Set<string> | null {
 /** How many things these are: pieces, groups, arrows and shapes, not their parts. Shapes that are grouped are one. */
 export function count(ids: Ids, all: readonly El[]): number {
   const things = new Set<string>();
-  for (const e of chosen(ids, all)) {
+  for (const e of withoutComments(chosen(ids, all))) {
     const isWrittenIn = e.type === "text" && ids.has(e.containerId ?? "");
     if (isWrittenIn) continue;
     if (!isOwn(e)) things.add(e.groupIds.at(-1) ?? e.id);

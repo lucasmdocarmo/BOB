@@ -11,6 +11,7 @@ mod packs;
 mod proposal;
 mod saving;
 mod settings;
+mod teaching;
 mod trash;
 mod versions;
 
@@ -18,7 +19,7 @@ pub use boards::{Board, BoardSummary};
 pub use challenge::{
     Answer, Attempt, AttemptAt, Challenge, ChallengeSummary, DeepDive, Difficulty, Going, STAGES, StageGuide, writing,
 };
-pub use chat::{About, Aim, Asked, ChatMessage, NO_ADDRESS, NewAnswer, ProposalState, Role, answered, plain, prompt};
+pub use chat::{About, Aim, Asked, ChatMessage, NO_ADDRESS, NewAnswer, ProposalState, Role, answered, explaining, plain, prompt};
 pub use claude::{Ended, Engine, News, Payer, Prompt, Room, Said, SignIn, Stopper, ask, find_claude, sign_in};
 pub use db::Db;
 pub use design::{Described, Design, Drawn, Group, Heads, Link, Piece};
@@ -27,6 +28,7 @@ pub use packs::{IconPack, PackAdded, PackIcon, ReadPack, icon_pack_page, read_ic
 pub use proposal::{Change, Edit, Proposal, Spoken};
 pub use saving::{BoardFile, BoardSave, OnConflict, SaveBoard};
 pub use settings::{Choice, Settings};
+pub use teaching::{Scene, Step, Teaching, Thing, Tie};
 pub use versions::{Reason, VersionContent, VersionSummary};
 
 /// The time now, in whole seconds since 1970. A clock set before 1970 gives 0.

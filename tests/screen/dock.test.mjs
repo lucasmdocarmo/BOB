@@ -112,3 +112,10 @@ test("the drawing panel takes its own part of the left side", () => {
   assert.deepEqual(clickSpot(canvas, palette(540), piece, 222), { x: (222 + 540) / 2, y: 350, row: 5 });
   assert.deepEqual(clickSpot(canvas, palette(716), piece, 222), { x: 500, y: 350, row: 8 });
 });
+
+test("a free palette keeps below the tools where they take the whole width, and has its own place again where they do not", () => {
+  const place = { dock: "free", x: 0.2, y: 0 };
+  assert.deepEqual(freeAt(place, { width: 360, height: 600 }, 92), { left: 72, top: 92, most: 444 });
+  assert.deepEqual(freeAt(place, { width: 1000, height: 600 }), { left: 200, top: 0, most: 536 });
+  assert.equal(freeAt({ ...place, y: 0.5 }, { width: 360, height: 600 }, 92).top, 296, "lower than that it stays");
+});

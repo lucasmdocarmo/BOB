@@ -1,6 +1,6 @@
 /* The palette: pieces, groups and shapes, floating over the canvas. It scrolls inside itself, and ends above
    Excalidraw's zoom buttons. It stands at a side, or where it was dragged to, which the style attribute says. */
-.palette { position: absolute; z-index: 5; top: 64px; width: 176px; max-height: calc(100% - 128px); overflow: hidden auto; overscroll-behavior: contain; padding: 8px 6px; border-radius: 11px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px var(--shade); scroll-padding-top: 36px; }
+.palette { position: absolute; z-index: 5; top: var(--tools, 64px); width: 176px; max-height: calc(100% - 64px - var(--tools, 64px)); overflow: hidden auto; overscroll-behavior: contain; padding: 8px 6px; border-radius: 11px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), 0 8px 24px var(--shade); scroll-padding-top: 36px; }
 .palette.left { left: 12px; }
 .palette.right { right: 12px; }
 
@@ -18,7 +18,7 @@
 .palette .to-side.left::before { transform: scaleX(-1); }
 
 /* Where the palette would dock, if it were let go of now. */
-.palette-outline { position: absolute; z-index: 5; top: 64px; bottom: 64px; width: 176px; border: 2px dashed var(--soft); border-radius: 11px; pointer-events: none; }
+.palette-outline { position: absolute; z-index: 5; top: var(--tools, 64px); bottom: 64px; width: 176px; border: 2px dashed var(--soft); border-radius: 11px; pointer-events: none; }
 .palette-outline.left { left: 12px; }
 .palette-outline.right { right: 12px; }
 

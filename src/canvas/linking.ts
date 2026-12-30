@@ -2,7 +2,7 @@
 import { drawnPoints, roleOf, stamp, type End, type Point } from "../pieces/bob.ts";
 import { through } from "../pieces/follow.ts";
 import { lane } from "../pieces/lanes.ts";
-import { furtherOff, joining, joiningStraight, thingsOn, wholeAround, type Port, type Side } from "../pieces/reach.ts";
+import { furtherOff, joining, joiningStraight, portOf, thingsOn, wholeAround, type Port, type Side } from "../pieces/reach.ts";
 import { mutateElement, newElementWith, type Editor } from "./editor.ts";
 import { heldAt, make, pointsAt, selecting, type Arrow, type Element, type Elements } from "./elements.ts";
 
@@ -136,12 +136,13 @@ export type Says = Pick<Arrow, "strokeStyle" | "startArrowhead" | "endArrowhead"
 /**
  * Where an arrow is wanted: from a side of one thing to another, let go of at a place. `meets` is the side at which it ends, when
  * that is not the one that faces where it comes from. `says` and `isSquare`, whether it has right angles, count instead of the pen.
- * `out` is where its stretch round both things lies, when that is further out than Excalidraw leads it.
+ * `out` is where its stretch round both things lies, when that is further out than Excalidraw leads it. With `shares` its ends are
+ * at these places along the two sides, and it goes the `way` that was marked for it.
  */
-export type Link = { from: string; side: Side; to: string; at: Point; meets?: Side; says?: Says; isSquare?: boolean; out?: number };
+export type Link = { from: string; side: Side; to: string; at: Point; meets?: Side; says?: Says; isSquare?: boolean; out?: number; shares?: readonly [number, number]; way?: readonly Point[] };
 
 /** The arrow that the arrow tool would make there with the pen that is picked, and the elements with it. Null when one of the things is gone. */
-export function linked(editor: Editor, elements: Elements, { from, side, to, at, meets, says, isSquare, out }: Link): { arrow: Arrow; elements: Elements } | null {
+export function linked(editor: Editor, elements: Elements, { from, side, to, at, meets, says, isSquare, out, shares, way }: Link): { arrow: Arrow; elements: Elements } | null {
   const things = thingsOn(elements);
   const [one, other] = [from, to].map((id) => things.find((thing) => thing.id === id && thing.holds.length > 0));
   if (!one || !other) return null;
@@ -149,7 +150,8 @@ export function linked(editor: Editor, elements: Elements, { from, side, to, at,
   const elbowed = isSquare ?? pen.currentItemArrowType === "elbow";
   const id = `arrow-${stamp()}`;
   const arePieces = [one, other].every(({ parts }) => parts.some((e) => roleOf(e) === "body"));
-  const { start, end } = elbowed ? joining(one, side, other, at, arePieces ? lane(id, one.id, other.id, elements) : undefined, elements, meets) : joiningStraight(one, side, other, at);
+  const chosen = elbowed && shares && meets ? { start: portOf(one, side, shares[0]), end: portOf(other, meets, shares[1]) } : null;
+  const { start, end } = chosen ?? (elbowed ? joining(one, side, other, at, arePieces ? lane(id, one.id, other.id, elements) : undefined, elements, meets) : joiningStraight(one, side, other, at));
 
   const [x, y] = start.at;
   const [dx, dy] = [end.at[0] - x, end.at[1] - y];
@@ -179,7 +181,7 @@ export function linked(editor: Editor, elements: Elements, { from, side, to, at,
   ]) as [Arrow];
   const on = (port: Port) => elements.find((e) => e.id === port.id);
   const held = ({ id: elementId, fixedPoint }: Port) => ({ elementId, fixedPoint, focus: 0, gap: 0 }) as Arrow["startBinding"];
-  const square = () => ledOut(laid(editor, elements, plain, { startBinding: held(start), endBinding: held(end) }), side, out);
+  const square = () => ledOut(laid(editor, elements, plain, { startBinding: held(start), endBinding: held(end) }), side, out, chosen ? way : undefined);
   const arrow = elbowed ? square() : { ...plain, ...heldAt(plain, { start: on(start), end: on(end) }) };
   const knows = (e: Element) => (e.id === start.id || e.id === end.id ? newElementWith(e, { boundElements: [...(e.boundElements ?? []), { id, type: "arrow" }] }) : e);
   return { arrow, elements: [...elements.map(knows), arrow] };
@@ -197,12 +199,14 @@ function laid(editor: Editor, elements: Elements, arrow: Arrow, held: Bindings):
 
 /**
  * An arrow that goes round both its things, with the stretch beyond them at another place: just as when a hand has moved it there,
- * so Excalidraw leaves it there too. When one of the two is moved across it, `overrun` finds that.
+ * so Excalidraw leaves it there too. When one of the two is moved across it, `overrun` finds that. Where its way was `marked` it is
+ * that one, and the stretch in its middle is held only when Excalidraw has found another way.
  */
-function ledOut(arrow: Arrow, side: Side, out: number | undefined): Arrow {
-  const way = drawnPoints(arrow);
-  if (out === undefined || way.length !== 4) return arrow;
-  const led = through(way.map(([x, y], n): Point => (n === 0 || n === 3 ? [x, y] : side === "left" || side === "right" ? [out, y] : [x, out])));
+function ledOut(arrow: Arrow, side: Side, out: number | undefined, marked: readonly Point[] | undefined): Arrow {
+  const found = drawnPoints(arrow);
+  const isSo = marked?.length === found.length && marked.every(([x, y], n) => Math.hypot(x - found[n]![0], y - found[n]![1]) < 1);
+  if (marked ? isSo || marked.length !== 4 : out === undefined || found.length !== 4) return arrow;
+  const led = through(marked ?? found.map(([x, y], n): Point => (n === 0 || n === 3 ? [x, y] : side === "left" || side === "right" ? [out!, y] : [x, out!])));
   const fixedSegments = [{ index: 2, start: led.points[1], end: led.points[2] }];
   return { ...arrow, ...led, fixedSegments, startIsSpecial: false, endIsSpecial: false } as unknown as Arrow;
 }

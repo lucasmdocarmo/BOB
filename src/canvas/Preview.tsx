@@ -4,8 +4,8 @@ import { iconUrl } from "../catalogue/icons.ts";
 import { enclosing, type Box, type Point } from "../pieces/bob.ts";
 import { onMiddle, shareOf } from "../pieces/follow.ts";
 import { captionLines, layoutOf, outlineShape, placeOf, wordsOf } from "../pieces/piece.ts";
-import { looksFor, type Step } from "../pieces/propose.ts";
-import { pairOf, type Mark } from "../pieces/proposed.ts";
+import { looksFor } from "../pieces/propose.ts";
+import { keyOf, marksAt, type Mark } from "../pieces/proposed.ts";
 import type { Proposed } from "./bob.ts";
 import { measure } from "./elements.ts";
 
@@ -136,10 +136,6 @@ const Changing = ({ mark: { id, at: under, words }, stands: { more, tag } }: { m
   </div>
 );
 
-const keyOf = ({ do: what, id }: Mark): string => `${what} ${id}`;
-/** The mark that a step has. */
-const markOf = (step: Step): string => `${step.do} ${step.do === "add" ? step.key : step.do === "connect" ? pairOf(step) : step.element}`;
-
 function drawn(mark: Mark, stands: Stands): ReactNode {
   const key = keyOf(mark);
   switch (mark.do) {
@@ -160,15 +156,14 @@ function drawn(mark: Mark, stands: Stands): ReactNode {
  */
 export function Preview({ proposed, pointed }: { proposed: Proposed | null; pointed: readonly number[] }): ReactNode {
   const { steps = [], marks = [] } = proposed ?? {};
-  const own = new Set(steps.filter(({ by, also = [] }) => [by, ...also].some((place) => pointed.includes(place))).map(markOf));
-  const first = marks.find((mark) => own.has(keyOf(mark)));
+  const own = marksAt({ steps, marks }, pointed);
   return (
     <>
       {/* Always there: a screen reader hears only of what comes into it later. How many there are, the card in the chat says. */}
       <p className="unseen" role="status">
         {steps.length ? "What Claude proposes is marked on the board." : ""}
       </p>
-      {marks.map((mark) => drawn(mark, own.has(keyOf(mark)) ? tagged(mark === first) : PLAIN))}
+      {marks.map((mark) => drawn(mark, own.includes(mark) ? tagged(mark === own[0]) : PLAIN))}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createAttempt } from "../../src/challenge/attempt.ts";
-import { SHORT, STAGES, asked, isWritten } from "../../src/challenge/stages.ts";
+import { STAGES, asked, checked, isWritten, taughtBy } from "../../src/challenge/stages.ts";
 
 const idle = () => new Promise((ok) => setImmediate(ok));
 const TOO_LONG = "This answer is too long to be saved. The limit is 10,000 characters.";
@@ -55,16 +55,17 @@ function bench(loaded = attempt()) {
 }
 const ready = async (loaded) => { const b = bench(loaded); await b.a.load(); return b; };
 
-test("the nine stages, their short names, which are written, and what is asked about one", () => {
-  assert.deepEqual(STAGES, ["Requirements", "Back of the envelope", "Core entities", "API and interfaces", "Data flow", "System design", "Failures, security, growth and resilience", "Deep dives", "Any questions?"]);
-  assert.deepEqual(SHORT, ["Requirements", "Envelope", "Entities", "API", "Data flow", "Design", "Failures", "Deep dives", "Questions?"]);
+test("the nine stages, which are written, and what is asked about one", () => {
+  assert.deepEqual(STAGES, ["Requirements", "Back of The Envelope", "Core Entities", "API Design", "Data Flow", "System Design", "Enhancements", "Deep Dives", "Any Questions?"]);
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].filter(isWritten), [1, 2, 3, 4, 9]);
-  assert.equal(asked("review", 6), "Submit stage 6: System design");
-  assert.equal(asked("solve", 2, "  About 100 a second. "), "Solve stage 2: Back of the envelope\nMy guess: About 100 a second.");
-  assert.equal(asked("solve", 2, "  "), "Solve stage 2: Back of the envelope");
-  assert.equal(asked("solve", 6, undefined, "another"), "Solve stage 6: System design in another way");
-  assert.equal(asked("solve", 6, " A cache ", "another"), "Solve stage 6: System design in another way\nMy guess: A cache");
-  assert.equal(asked("compare", 9), "Compare my design with a strong answer");
+  assert.equal(asked("review", 6), "Submitted Stage 6: System Design");
+  assert.equal(asked("solve", 2, "  About 100 a second. "), "Solved Stage 2: Back of The Envelope\nMy guess: About 100 a second.");
+  assert.equal(asked("solve", 2, "  "), "Solved Stage 2: Back of The Envelope");
+  assert.equal(asked("solve", 6, undefined, "another"), "Solved Stage 6: System Design, another way");
+  assert.equal(asked("solve", 6, " A cache ", "another"), "Solved Stage 6: System Design, another way\nMy guess: A cache");
+  assert.equal(asked("compare", 9), "Compared my design with a strong answer");
+  assert.equal(checked(6, " A cache "), "Checked my answer to Stage 6: System Design\nA cache");
+  assert.equal(taughtBy(6), "Teach me Stage 6: System Design, step by step.");
 });
 
 test("one key and then nothing gives one save, a second later", async () => {
@@ -132,6 +133,16 @@ test("flush also saves what is typed in another stage while it runs", async () =
   assert.deepEqual(b.sent, [[2, "b", 0], [1, "a", 0]]);
 });
 
+test("BOB can ask first whether lines still fit in an answer", async () => {
+  const b = await ready();
+  b.a.type(1, "x".repeat(9_990));
+  assert.equal(b.a.fits(1, ["1234567"]), true, "with the break and the dash that is 10,000");
+  assert.equal(b.a.fits(1, ["12345678"]), false);
+  assert.equal(b.a.fits(1, []), true);
+  assert.equal(b.a.get().attempt.answers[0].text.length, 9_990);
+  assert.equal(b.a.fits(2, ["12345678"]), true);
+});
+
 test("append puts each line under what is there, and counts as a change", async () => {
   const b = await ready(attempt(["", "x"]));
   b.a.append(2, ["a", "b"]);
@@ -144,7 +155,7 @@ test("append puts each line under what is there, and counts as a change", async 
 
 test("a board without a question has nothing that is ever saved", async () => {
   const b = await ready(null);
-  b.a.type(1, "a"); b.a.append(1, ["a"]); b.a.open(2); b.a.judged(1, true);
+  b.a.type(1, "a"); b.a.append(1, ["a"]); b.a.open(2); b.a.judged(1, true, "p1");
   await b.pass(60000);
   assert.equal(await b.a.flush(), true);
   assert.deepEqual([b.a.get().state, b.a.get().attempt, b.sent, b.opened], ["none", null, [], []]);
@@ -187,7 +198,7 @@ test("the stage and the mark show at once", async () => {
   let told = 0;
   const unwatch = b.a.watch(() => (told += 1));
   const before = b.a.get();
-  b.a.open(4); b.a.judged(4, true);
+  b.a.open(4); b.a.judged(4, true, "p4");
   const now = b.a.get().attempt;
   assert.notEqual(b.a.get(), before);
   assert.deepEqual([now.stage, now.answers[3].ready, told], [4, true, 2]);
@@ -513,4 +524,29 @@ test("a save that fails after the board was left is not tried again until it is 
   await b.a.load();
   await b.pass(2000);
   assert.deepEqual([b.sent.length, b.saving()], [2, "saved"]);
+});
+
+test("what was judged, solved, compared and finished shows at once, also when the attempt is read meanwhile", async () => {
+  const b = await ready();
+  const of = (stage) => { const { ready, judged, solved } = b.a.get().attempt.answers[stage - 1]; return [ready, judged, solved]; };
+  const go = b.holdLoad(structuredClone(b.loaded));
+  const reading = b.a.load();
+  await idle();
+  b.a.judged(6, false, "first");
+  b.a.solved(6);
+  b.a.solved(2);
+  b.a.compared("all nine");
+  b.a.finished(1234);
+  const isAll = () => {
+    assert.deepEqual([of(6), of(2)[2], of(1)[2]], [[false, "first", true], true, undefined]);
+    assert.deepEqual([b.a.get().attempt.compared, b.a.get().attempt.finished_at], ["all nine", 1234]);
+  };
+  isAll();
+  go();
+  await reading;
+  isAll();
+  // The library puts null in the place of an older print, which would say of the new verdict that nothing has changed.
+  b.a.judged(6, true, null);
+  assert.deepEqual(of(6), [true, null, true]);
+  assert.deepEqual(b.sent, [], "the library keeps all of it by itself");
 });

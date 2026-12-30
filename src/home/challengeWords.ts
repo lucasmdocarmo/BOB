@@ -22,6 +22,6 @@ export function firstSentence(brief: string): string {
 /** What a board says of the question it is an attempt at. Of its title only when the board has another name by now. */
 export function attemptLine({ title, attempt }: Pick<BoardSummary, "title" | "attempt">): string {
   if (!attempt) return "";
-  const line = `Challenge, stage ${attempt.stage}`;
+  const line = attempt.finished ? "Challenge, finished" : `Challenge, stage ${attempt.stage}`;
   return attempt.title === title ? line : `${line}: ${attempt.title}`;
 }

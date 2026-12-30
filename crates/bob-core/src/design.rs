@@ -44,6 +44,9 @@ pub struct Piece {
     pub details: Vec<String>,
     /// The id of the group that holds it.
     pub group: Option<String>,
+    /// What BOB wrote beside it, as a help to remember. Empty without that, and none of the learner's words.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comment: String,
 }
 
 /// A group of pieces.
@@ -137,11 +140,21 @@ impl Design {
     /// The canvas's id of the thing with this id, when it is in the design.
     #[must_use]
     pub fn element(&self, id: &str) -> Option<&str> {
+        self.named().find(|(of, _)| *of == id).map(|(_, element)| element)
+    }
+
+    /// The id that an element on the canvas has here.
+    pub(crate) fn id_of(&self, element: &str) -> Option<&str> {
+        self.named().find(|(_, of)| *of == element).map(|(id, _)| id)
+    }
+
+    /// Everything that has an id, with its element.
+    fn named(&self) -> impl Iterator<Item = (&str, &str)> {
         let groups = self.groups.iter().map(|each| (&each.id, &each.element));
         let pieces = self.pieces.iter().map(|each| (&each.id, &each.element));
         let drawn = self.drawn.iter().map(|each| (&each.id, &each.element));
         let links = self.links.iter().map(|each| (&each.id, &each.element));
-        groups.chain(pieces).chain(drawn).chain(links).find(|(of, _)| *of == id).map(|(_, element)| element.as_str())
+        groups.chain(pieces).chain(drawn).chain(links).map(|(id, element)| (id.as_str(), element.as_str()))
     }
 }
 
@@ -210,7 +223,7 @@ impl Group {
 
 impl Piece {
     fn line(&self) -> Option<Line<'_>> {
-        let Self { id, label, technology, part, note, details, group, .. } = self;
+        let Self { id, label, technology, part, note, details, group, comment, .. } = self;
         let mut line = line(
             id,
             &[quoted(label), bracketed(&[technology.as_deref().unwrap_or_default(), part]), within(group.as_deref())],
@@ -220,6 +233,12 @@ impl Piece {
         if !details.is_empty() {
             line.text.push_str(", does or keeps: ");
             line.text.push_str(&details.join(", "));
+        }
+        let comment = quoted(comment);
+        if !comment.is_empty() {
+            // The rules say that words in quotation marks are the learner's. Said here, it costs nothing on a board without one.
+            line.text.push_str(", a hint that BOB wrote and nobody is judged by: ");
+            line.text.push_str(&comment);
         }
         Some(line)
     }
@@ -337,6 +356,7 @@ mod tests {
             note: String::new(),
             details: Vec::new(),
             group: None,
+            comment: String::new(),
         }
     }
 
@@ -345,6 +365,18 @@ mod tests {
         let details = vec!["take a \"seat\"\nnow".to_string(), " ".into(), "pay".into()];
         let said = Piece { details, note: "ours".into(), ..piece("p1", "Booking") }.line().unwrap().text;
         assert_eq!(said, r#"p1 "Booking" (Service), note: "ours", does or keeps: "take a \"seat\"\nnow", "pay""#);
+    }
+
+    #[test]
+    fn a_comment_of_bobs_is_told_as_what_it_is() {
+        let mut sent = sent();
+        sent["pieces"][0]["comment"] = json!("keeps no data itself");
+        let design: Design = serde_json::from_value(sent).unwrap();
+        let line = lines(&design).into_iter().find(|line| line.starts_with("p1 ")).unwrap();
+        assert_eq!(
+            line,
+            r#"p1 "Link service" (Service) in g2, a hint that BOB wrote and nobody is judged by: "keeps no data itself""#
+        );
     }
 
     fn group(id: &str, label: &str) -> Group {

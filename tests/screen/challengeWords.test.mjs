@@ -36,8 +36,10 @@ test("each written question has a first sentence that says what to design", () =
 
 test("a board that is an attempt says so with its stage, and names the question once the board is called something else", () => {
   assert.equal(attemptLine({ title: "News feed", attempt: null }), "");
-  assert.equal(attemptLine({ title: "News feed", attempt: { title: "News feed", stage: 4 } }), "Challenge, stage 4");
-  assert.equal(attemptLine({ title: "My second try", attempt: { title: "News feed", stage: 1 } }), "Challenge, stage 1: News feed");
+  assert.equal(attemptLine({ title: "News feed", attempt: { title: "News feed", stage: 4, finished: false } }), "Challenge, stage 4");
+  assert.equal(attemptLine({ title: "My second try", attempt: { title: "News feed", stage: 1, finished: false } }), "Challenge, stage 1: News feed");
+  assert.equal(attemptLine({ title: "News feed", attempt: { title: "News feed", stage: 9, finished: true } }), "Challenge, finished");
+  assert.equal(attemptLine({ title: "My second try", attempt: { title: "News feed", stage: 2, finished: true } }), "Challenge, finished: News feed");
 });
 
 test("how hard a question is, is said in a word", () => {

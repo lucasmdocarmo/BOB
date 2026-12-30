@@ -6,7 +6,6 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { packs } from "../api/packs.ts";
 import type { PackIcon } from "../api/types.ts";
 import { BoardScreen } from "../board/BoardScreen.tsx";
-import Canvas from "../canvas/Canvas.tsx";
 import { iconUrl } from "../catalogue/icons.ts";
 import { setPackIcons } from "../catalogue/packs.ts";
 import { bobOf, roleOf, type Body, type El, type Skeleton } from "../pieces/bob.ts";
@@ -279,24 +278,6 @@ async function until(isThere: () => unknown): Promise<void> {
   for (let n = 0; n < 100 && !isThere(); n++) await wait(20);
 }
 
-/** An earlier version is only looked at, and no rule works on it. */
-const earlier: Scenario = async ({ open, check }) => {
-  const [withPack, withoutIt] = [await storedWith(PACK, open), await storedWith([], open)];
-  await open("");
-  for (const [then, scene, icons, wanted] of [["with the pack", withPack, [], WITHOUT], ["without it", withoutIt, PACK, WITH]] as const) {
-    setPackIcons(icons);
-    let isEditing = false;
-    const [host, drawn] = await drawnBy(async () => {
-      const over = overBench(createElement(Canvas, { scene, files: [], viewOnly: true, onChange: () => (isEditing = true), onWorking: () => (isEditing = true) }));
-      await until(() => over.host.querySelector("canvas"));
-      return over;
-    });
-    host.close();
-    check(`stored ${then}, it shows ${said(drawn)}`, same(drawn, wanted));
-    check("nothing worked on it", !isEditing);
-  }
-};
-
 /** A board that is asked for while the icons are still read waits for them, and opens in any case. */
 const waits: Scenario = async ({ open, check }) => {
   const scene = await storedWith([], open);
@@ -326,7 +307,7 @@ const waits: Scenario = async ({ open, check }) => {
   const during = async (trying: (screen: Screen) => Promise<void>, isReading = true) => {
     const watch = watchDrawing();
     if (isReading) void packs.load().catch(() => {});
-    const over = overBench(createElement(BoardScreen, { id: "b", onHome: () => over.leave() }));
+    const over = overBench(createElement(BoardScreen, { id: "b", onHome: () => over.leave(), onOpen: () => {} }));
     const notice = () => over.host.querySelector(".notice")?.textContent ?? undefined;
     // Every notice that was on the page, however shortly.
     const noticed = new Set<string>();
@@ -422,6 +403,5 @@ export const PACKED: Readonly<Record<string, Scenario>> = {
   "the pack is gone again": emptied(gone),
   "an icon from search": emptied(fromSearch),
   "the same id with a new picture": emptied(redrawn),
-  "an earlier version": emptied(earlier),
   "a board waits for the icons": emptied(waits),
 };

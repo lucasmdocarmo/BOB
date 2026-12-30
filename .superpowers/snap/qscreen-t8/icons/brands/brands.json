@@ -1,0 +1,438 @@
+[
+  {
+    "title": "Akamai",
+    "slug": "akamai",
+    "hex": "0096D6",
+    "source": "https://www.akamai.com"
+  },
+  {
+    "title": "Apache Airflow",
+    "slug": "apacheairflow",
+    "hex": "017CEE",
+    "source": "https://apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Apache Cassandra",
+    "slug": "apachecassandra",
+    "hex": "1287B1",
+    "source": "https://www.apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Apache Flink",
+    "slug": "apacheflink",
+    "hex": "E6526F",
+    "source": "https://apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Apache Kafka",
+    "slug": "apachekafka",
+    "hex": "231F20",
+    "source": "https://apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Apache Pulsar",
+    "slug": "apachepulsar",
+    "hex": "188FFF",
+    "source": "https://apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Apache Spark",
+    "slug": "apachespark",
+    "hex": "E25A1C",
+    "source": "https://apache.org/logos",
+    "guidelines": "https://www.apache.org/foundation/marks",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Argo",
+    "slug": "argo",
+    "hex": "EF7B4D",
+    "source": "https://github.com/cncf/artwork/blob/c2e619cdf85e8bac090ceca7c0834c5cfedf9426/projects/argo/icon/black/argo-icon-black.svg"
+  },
+  {
+    "title": "Auth0",
+    "slug": "auth0",
+    "hex": "EB5424",
+    "source": "https://auth0.com"
+  },
+  {
+    "title": "ClickHouse",
+    "slug": "clickhouse",
+    "hex": "FFCC01",
+    "source": "https://github.com/ClickHouse/ClickHouse/blob/12bd453a43819176d25ecf247033f6cb1af54beb/website/images/logo-clickhouse.svg"
+  },
+  {
+    "title": "Cloudflare",
+    "slug": "cloudflare",
+    "hex": "F38020",
+    "source": "https://www.cloudflare.com/logo/",
+    "guidelines": "https://www.cloudflare.com/trademark/"
+  },
+  {
+    "title": "Cockroach Labs",
+    "slug": "cockroachlabs",
+    "hex": "6933FF",
+    "source": "https://www.cockroachlabs.com"
+  },
+  {
+    "title": "Consul",
+    "slug": "consul",
+    "hex": "F24C53",
+    "source": "https://www.hashicorp.com/brand",
+    "guidelines": "https://www.hashicorp.com/brand"
+  },
+  {
+    "title": "Databricks",
+    "slug": "databricks",
+    "hex": "FF3621",
+    "source": "https://www.databricks.com",
+    "guidelines": "https://brand.databricks.com/Styleguide/Guide/"
+  },
+  {
+    "title": "Datadog",
+    "slug": "datadog",
+    "hex": "632CA6",
+    "source": "https://www.datadoghq.com/about/resources",
+    "guidelines": "https://www.datadoghq.com/about/resources/"
+  },
+  {
+    "title": "Docker",
+    "slug": "docker",
+    "hex": "6172FF",
+    "source": "https://www.docker.com/company/newsroom/media-resources/",
+    "guidelines": "https://www.docker.com/company/newsroom/media-resources/"
+  },
+  {
+    "title": "DuckDB",
+    "slug": "duckdb",
+    "hex": "FFF000",
+    "source": "https://duckdb.org"
+  },
+  {
+    "title": "Elasticsearch",
+    "slug": "elasticsearch",
+    "hex": "005571",
+    "source": "https://www.elastic.co/brand"
+  },
+  {
+    "title": "Envoy Proxy",
+    "slug": "envoyproxy",
+    "hex": "AC6199",
+    "source": "https://d33wubrfki0l68.cloudfront.net/6f16455dae972425b77c7e31642269b375ec250e/3bd11/img/envoy-logo.svg"
+  },
+  {
+    "title": "etcd",
+    "slug": "etcd",
+    "hex": "419EDA",
+    "source": "https://cncf-branding.netlify.app/projects/etcd/"
+  },
+  {
+    "title": "Fastly",
+    "slug": "fastly",
+    "hex": "FF282D",
+    "source": "https://assets.fastly.com/style-guide/docs/"
+  },
+  {
+    "title": "Firebase",
+    "slug": "firebase",
+    "hex": "DD2C00",
+    "source": "https://firebase.google.com/brand-guidelines",
+    "guidelines": "https://firebase.google.com/brand-guidelines"
+  },
+  {
+    "title": "Fluent Bit",
+    "slug": "fluentbit",
+    "hex": "49BDA5",
+    "source": "https://github.com/fluent/fluent-bit/blob/cdb35721d06242d66a729656282831ccd1589ca2/snap/fluent-bit.svg"
+  },
+  {
+    "title": "Fluentd",
+    "slug": "fluentd",
+    "hex": "0E83C8",
+    "source": "https://docs.fluentd.org/quickstart/logo",
+    "license": {
+      "type": "Apache-2.0"
+    }
+  },
+  {
+    "title": "Flux",
+    "slug": "flux",
+    "hex": "5468FF",
+    "source": "https://github.com/cncf/artwork/blob/c2e619cdf85e8bac090ceca7c0834c5cfedf9426/projects/flux/icon/black/flux-icon-black.svg",
+    "guidelines": "https://www.cncf.io/brand-guidelines/",
+    "license": {
+      "type": "custom",
+      "url": "https://www.linuxfoundation.org/legal/trademark-usage"
+    }
+  },
+  {
+    "title": "Grafana",
+    "slug": "grafana",
+    "hex": "F46800",
+    "source": "https://grafana.com"
+  },
+  {
+    "title": "GraphQL",
+    "slug": "graphql",
+    "hex": "E10098",
+    "source": "https://graphql.org/brand",
+    "guidelines": "https://graphql.org/brand"
+  },
+  {
+    "title": "HAProxy",
+    "slug": "haproxy",
+    "hex": "169BD6",
+    "source": "https://github.com/simple-icons/simple-icons/pull/15025#issuecomment-5835041111"
+  },
+  {
+    "title": "Helm",
+    "slug": "helm",
+    "hex": "0F1689",
+    "source": "https://helm.sh"
+  },
+  {
+    "title": "InfluxDB",
+    "slug": "influxdb",
+    "hex": "22ADF6",
+    "source": "https://influxdata.github.io/branding/logo/downloads/",
+    "guidelines": "https://influxdata.github.io/branding/logo/usage/"
+  },
+  {
+    "title": "Istio",
+    "slug": "istio",
+    "hex": "466BB0",
+    "source": "https://github.com/istio/istio/blob/5a047251817eb2523af297607b7614120812e47a/logo/istio-bluelogo-whitebackground-unframed.svg"
+  },
+  {
+    "title": "Jaeger",
+    "slug": "jaeger",
+    "hex": "66CFE3",
+    "source": "https://github.com/cncf/artwork/blob/e7e09686c20db6ddac06e482cf3338b0c8b2e22d/projects/jaeger/icon/black/jaeger-icon-black.svg",
+    "guidelines": "https://github.com/cncf/artwork/blob/e7e09686c20db6ddac06e482cf3338b0c8b2e22d/projects/jaeger/jaeger-logo-guide.pdf"
+  },
+  {
+    "title": "Keycloak",
+    "slug": "keycloak",
+    "hex": "4D4D4D",
+    "source": "https://github.com/keycloak/keycloak-misc/blob/dee033f2d6d6b5c3a6ce8eb84e285f7e5626dbf6/logo/icon-black.svg",
+    "license": {
+      "type": "custom",
+      "url": "https://www.linuxfoundation.org/legal/trademark-usage"
+    }
+  },
+  {
+    "title": "Kong",
+    "slug": "kong",
+    "hex": "003459",
+    "source": "https://konghq.com/brand-assets/",
+    "guidelines": "https://konghq.com/brand/"
+  },
+  {
+    "title": "Kubernetes",
+    "slug": "kubernetes",
+    "hex": "326CE5",
+    "source": "https://github.com/kubernetes/kubernetes/tree/cac53883f4714452f3084a22e4be20d042a9df33/logo"
+  },
+  {
+    "title": "Linkerd",
+    "slug": "linkerd",
+    "hex": "2BEDA7",
+    "source": "https://cncf-branding.netlify.app/projects/linkerd/"
+  },
+  {
+    "title": "MariaDB",
+    "slug": "mariadb",
+    "hex": "003545",
+    "source": "https://mariadb.com/about-us/logos/",
+    "guidelines": "https://mariadb.com/about-us/logos/"
+  },
+  {
+    "title": "Milvus",
+    "slug": "milvus",
+    "hex": "00A1EA",
+    "source": "https://github.com/milvus-io/artwork/blob/e30bffa2b0632b0d4cefcdd4e1a2c09fee5b0d28/icon/black/milvus-icon-black.svg"
+  },
+  {
+    "title": "MinIO",
+    "slug": "minio",
+    "hex": "C72E49",
+    "source": "https://min.io",
+    "guidelines": "https://min.io/logo"
+  },
+  {
+    "title": "MongoDB",
+    "slug": "mongodb",
+    "hex": "47A248",
+    "source": "https://www.mongodb.com/pressroom"
+  },
+  {
+    "title": "MySQL",
+    "slug": "mysql",
+    "hex": "4479A1",
+    "source": "https://www.mysql.com/about/legal/logos.html",
+    "guidelines": "https://www.mysql.com/about/legal/logos.html"
+  },
+  {
+    "title": "NATS.io",
+    "slug": "natsdotio",
+    "hex": "27AAE1",
+    "source": "https://github.com/cncf/artwork/blob/88bc5e7a0cc7f3770ba6edddc92e1ab8a6006171/projects/nats/icon/black/nats-icon-black.svg"
+  },
+  {
+    "title": "Neo4j",
+    "slug": "neo4j",
+    "hex": "4581C3",
+    "source": "https://neo4j.com/brand/#logo",
+    "guidelines": "https://neo4j.com/brand/#logo"
+  },
+  {
+    "title": "NGINX",
+    "slug": "nginx",
+    "hex": "009639",
+    "source": "https://www.nginx.com/press/",
+    "guidelines": "https://www.nginx.com/press/"
+  },
+  {
+    "title": "OpenSearch",
+    "slug": "opensearch",
+    "hex": "005EB8",
+    "source": "https://opensearch.org/trademark-brand-policy.html",
+    "guidelines": "https://opensearch.org/trademark-brand-policy.html"
+  },
+  {
+    "title": "OpenTelemetry",
+    "slug": "opentelemetry",
+    "hex": "000000",
+    "source": "https://cncf-branding.netlify.app/projects/opentelemetry/",
+    "guidelines": "https://cncf-branding.netlify.app/projects/opentelemetry/",
+    "license": {
+      "type": "CC-BY-4.0"
+    }
+  },
+  {
+    "title": "PostgreSQL",
+    "slug": "postgresql",
+    "hex": "4169E1",
+    "source": "https://wiki.postgresql.org/wiki/Logo",
+    "guidelines": "https://www.postgresql.org/about/policies/trademarks/"
+  },
+  {
+    "title": "Prometheus",
+    "slug": "prometheus",
+    "hex": "E6522C",
+    "source": "https://prometheus.io"
+  },
+  {
+    "title": "Qdrant",
+    "slug": "qdrant",
+    "hex": "DC244C",
+    "source": "https://qdrant.tech/img/brand-resources-logos/qdrant-brandmark-white.svg",
+    "guidelines": "https://qdrant.tech/brand-resources/"
+  },
+  {
+    "title": "RabbitMQ",
+    "slug": "rabbitmq",
+    "hex": "FF6600",
+    "source": "https://www.rabbitmq.com",
+    "guidelines": "https://www.rabbitmq.com/trademark-guidelines.html"
+  },
+  {
+    "title": "Redis",
+    "slug": "redis",
+    "hex": "FF4438",
+    "source": "https://redis.io/brand-guidelines",
+    "guidelines": "https://redis.io/brand-guidelines"
+  },
+  {
+    "title": "ScyllaDB",
+    "slug": "scylladb",
+    "hex": "6CD5E7",
+    "source": "https://www.scylladb.com/media-kit",
+    "guidelines": "https://www.scylladb.com/media-kit"
+  },
+  {
+    "title": "Sentry",
+    "slug": "sentry",
+    "hex": "362D59",
+    "source": "https://sentry.io/branding/"
+  },
+  {
+    "title": "Snowflake",
+    "slug": "snowflake",
+    "hex": "29B5E8",
+    "source": "https://www.snowflake.com/brand-guidelines/",
+    "guidelines": "https://www.snowflake.com/brand-guidelines/"
+  },
+  {
+    "title": "SQLite",
+    "slug": "sqlite",
+    "hex": "003B57",
+    "source": "https://github.com/sqlite/sqlite/blob/43e862723ec680542ca6f608f9963c0993dd7324/art/sqlite370.eps"
+  },
+  {
+    "title": "Stripe",
+    "slug": "stripe",
+    "hex": "635BFF",
+    "source": "https://stripe.com/newsroom/information"
+  },
+  {
+    "title": "Supabase",
+    "slug": "supabase",
+    "hex": "3FCF8E",
+    "source": "https://github.com/supabase/supabase/blob/4031a7549f5d46da7bc79c01d56be4177dc7c114/packages/common/assets/images/supabase-logo-wordmark--light.svg"
+  },
+  {
+    "title": "Temporal",
+    "slug": "temporal",
+    "hex": "000000",
+    "source": "https://github.com/temporalio/temporaldotio/blob/b6b5f3ed1fda818d5d6c07e27ec15d51a61f2267/public/images/icons/temporal-no-text.svg"
+  },
+  {
+    "title": "Terraform",
+    "slug": "terraform",
+    "hex": "844FBA",
+    "source": "https://www.hashicorp.com/brand",
+    "guidelines": "https://www.hashicorp.com/brand"
+  },
+  {
+    "title": "Traefik Proxy",
+    "slug": "traefikproxy",
+    "hex": "24A1C1",
+    "source": "https://traefik.io/traefik"
+  },
+  {
+    "title": "Trino",
+    "slug": "trino",
+    "hex": "DD00A1",
+    "source": "https://github.com/trinodb/docs.trino.io/blob/653a46f6bdc64b5f67302dc9ab8a0c432ca25e70/352/_static/trino.svg"
+  },
+  {
+    "title": "Vault",
+    "slug": "vault",
+    "hex": "FFEC6E",
+    "source": "https://www.hashicorp.com/brand",
+    "guidelines": "https://www.hashicorp.com/brand"
+  }
+]

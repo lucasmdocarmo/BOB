@@ -1,6 +1,6 @@
 // What belongs to which group, and what a press takes along. Excalidraw knows nothing of this: to it, a group and the
 // pieces drawn over it are separate shapes.
-import { bobOf, boxOf, enclosing, listIn, roleOf, tip, type El } from "./bob.ts";
+import { asideOf, bobOf, boxOf, enclosing, isReworded, listIn, roleOf, tip, type El } from "./bob.ts";
 import { figureOf } from "./piece.ts";
 
 /** Parts of the same piece, or a group and its tag. A copy keeps its owner, so Excalidraw's own group id counts too. */
@@ -224,6 +224,12 @@ function contentsOn(all: readonly El[]): (group: El) => Set<string> {
       }
     };
     take(group.id);
+
+    // A comment goes where its piece goes, and not with a group that it only happens to stand in.
+    for (const e of live.values()) {
+      const said = isReworded(e) ? undefined : asideOf(e);
+      if (said?.role === "comment" && !inside.has(said.of)) inside.delete(e.id);
+    }
 
     // The group goes too, so an arrow from a piece in it to the group itself is held at both ends.
     const goes = (e: El) => inside.has(e.id) || together(e, group);

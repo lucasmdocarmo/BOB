@@ -198,7 +198,7 @@ test("a drawn piece is an outline, its words and a body on top, around the point
   const parts = pieceSkeletons(SEATS);
   assert.deepEqual(parts.map(roleOf), ["outline", "caption", "small", "body"]);
   const [outline, name, small, body] = parts;
-  assert.deepEqual([outline.type, outline.roughness, outline.strokeColor, outline.backgroundColor], ["line", 1, "#1e1e1e", "transparent"]);
+  assert.deepEqual([outline.type, outline.roughness, outline.strokeWidth, outline.strokeColor, outline.backgroundColor], ["line", 2, 2, "#b85309", "#ffe8d2"]);
   assert.deepEqual([name.text, name.fontSize, name.fontFamily, small.text, small.fontSize, small.fontFamily], ["Seats", 16, 8, "PostgreSQL", 12, 8]);
   assert.deepEqual([body.x + body.width / 2, body.y + body.height / 2], [200, 100]);
   assert.deepEqual([outline.x + outline.points[0][0], outline.y], [body.x, body.y + 10], "a line lies where its first point is");

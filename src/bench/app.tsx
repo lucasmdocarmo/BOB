@@ -4,6 +4,7 @@
 // `fail=1` makes a test and a question fail. `window.benchApp.menu()` does what "Settings..." in the menu does, and
 // `window.benchApp.last` is what Claude was asked last: a question, or an own challenge that it writes.
 // For the questions of system design (`attempt=`, `save=fails`), see questions.ts.
+// `theme=light` is the look of the page that was chosen, and `board=dark` that of new boards.
 // `lesson=<id>` gives this question the sample lesson.
 // Nothing here reaches Claude, and nothing is kept: every load starts afresh.
 import { StrictMode } from "react";
@@ -11,15 +12,19 @@ import { createRoot } from "react-dom/client";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import type { Commands } from "../api/commands.ts";
+import { DARK } from "../canvas/scene.ts";
 import { packs } from "../api/packs.ts";
-import type { BoardSummary, ChatMessage, ChatText, ClaudeStatus, Settings, SignIn } from "../api/types.ts";
+import type { BoardSummary, ChatMessage, ChatText, ClaudeStatus, Settings, SignIn, Teaching } from "../api/types.ts";
 import { App } from "../App.tsx";
 import { LESSONS } from "../lesson/going.ts";
 import { listenForSettings } from "../settings/listen.ts";
-import { openSettings, type Section } from "../settings/store.ts";
+import { openSettings, settings as chosen, type Section } from "../settings/store.ts";
+import { followTheme } from "../settings/theme.ts";
 import { HELD_BACK, answerAbout, answerFor } from "./chat.ts";
 import { handOn } from "./hand.ts";
 import { mend, pretendQuestions } from "./questions.ts";
+import { taughtNow } from "./steps.ts";
+import { standStill } from "./still.ts";
 import { SAMPLE } from "./sampleLesson.ts";
 import { BOARDS } from "./scenarios.ts";
 import "../styles/base.css";
@@ -76,18 +81,22 @@ export function library(query: URLSearchParams): Library {
   };
 
   const settings: Settings = {
-    model: "sonnet",
+    model: "opus",
     effort: "medium",
     language: "en",
     tone: "normal",
+    theme: query.get("theme") ?? "dark",
+    board: query.get("board") ?? "light",
     credits_noted: query.get("noted") === "1",
     models: choices(["sonnet", "Sonnet"], ["opus", "Opus"], ["haiku", "Haiku"]),
     efforts: choices(["low", "Quick"], ["medium", "Standard"], ["high", "Deep"], ["xhigh", "Deeper"], ["max", "Max"]),
     languages: choices(["en", "English"], ["pt", "Português"]),
     tones: choices(["normal", "Normal"], ["academic", "Academic"], ["efficient", "Efficient"], ["professional", "Professional"], ["friendly", "Friendly"]),
+    themes: choices(["dark", "Dark"], ["light", "Light"]),
+    boards: choices(["light", "White"], ["dark", "Dark"]),
   };
 
-  const board = (id: string, title: string, scene: string): Kept => ({ id, title, scene, version: 1, elements: scene ? 1 : 0, updated_at: nowSeconds(), deleted_at: null, attempt: null });
+  const board = (id: string, title: string, scene: string): Kept => ({ id, title, scene, version: 1, elements: scene.includes('"elements":[{') ? 1 : 0, updated_at: nowSeconds(), deleted_at: null, attempt: null });
   const boards = [board("b1", "URL shortener", BOARDS["URL shortener"]!()), board("b2", "Payments", "")];
   const summary = ({ scene: _, ...rest }: Kept): BoardSummary => rest;
   const find = (id: string): Kept => {
@@ -98,17 +107,19 @@ export function library(query: URLSearchParams): Library {
   // Counted on, and not taken from the length: after "Empty Trash" a new board must not get the id of one that is there.
   let lastBoard = boards.length;
   const add = (title: string): Kept => {
-    boards.unshift(board(`b${++lastBoard}`, title, ""));
+    boards.unshift(board(`b${++lastBoard}`, title, settings.board === "dark" ? JSON.stringify({ elements: [], appState: { viewBackgroundColor: DARK } }) : ""));
     return boards[0]!;
   };
   const questions = pretendQuestions(query, boards, add);
 
   const chats = new Map<string, ChatMessage[]>();
+  /** The steps of "Teach Me", by the board and the stage. */
+  const taught = new Map<string, Teaching>();
   const stopped = new Set<string>();
   let made = 0;
 
   /** The answer that src/bench/chat.ts has for the question comes in pieces, and Stop keeps what has come. */
-  async function send({ request_id, board_id, text, design, about }: Commands["send_chat"]["ask"]): Promise<Commands["send_chat"]["gives"]> {
+  async function send({ request_id, board_id, text, design, about, explains }: Commands["send_chat"]["ask"]): Promise<Commands["send_chat"]["gives"]> {
     await wait(slow);
     const now = about && questions.answerOf(board_id, about.stage);
     const why = refused();
@@ -134,7 +145,10 @@ export function library(query: URLSearchParams): Library {
     for (let left = answer.still ?? 0; left > 0 && !stopped.has(request_id); left -= 50) await wait(50);
     const isStopped = stopped.has(request_id);
     if (answer.fails && !isStopped) throw answer.fails;
-    if (!said) return { messages: [], left_out: 0 };
+    const isToTeach = about?.aim === "teach";
+    // As the library has it: a lesson that is not whole leaves nothing, and not the old one worse.
+    if (!said || (isToTeach && stopped.has(request_id))) return { messages: [], left_out: 0, taught: false };
+    if (isToTeach) taught.set(`${board_id} ${about!.stage}`, taughtNow(about!.stage, about!.print, design));
     const message = (role: ChatMessage["role"], words: string, more: Partial<ChatMessage> = {}): ChatMessage => ({
       id: `m${++made}`,
       role,
@@ -150,13 +164,16 @@ export function library(query: URLSearchParams): Library {
       created_at: nowSeconds(),
       ...more,
     });
-    const proposal = isStopped ? null : answer.proposal;
+    const proposal = isStopped || explains ? null : answer.proposal;
     const ready = isStopped ? null : answer.ready;
-    if (about && ready !== null) questions.judged(board_id, about.stage, ready);
+    const isWhole = !isStopped && answer.ended === "whole";
+    if (about && (ready !== null || (about.aim === "review" && isWhole))) questions.judged(board_id, about.stage, ready, about.print);
+    if (about?.aim === "compare" && isWhole) questions.compared(board_id, about.print);
+    if (about?.aim === "solve" && isWhole && !proposal) questions.solved(board_id, about.stage);
     const reply = message("claude", said, { parts: answer.parts, ended: isStopped ? "stopped" : answer.ended, ready, proposal, state: proposal && "open" });
     const messages = [message("learner", text), reply];
     chats.set(board_id, [...(chats.get(board_id) ?? []), ...messages]);
-    return { messages, left_out: answer.left_out };
+    return { messages, left_out: answer.left_out, taught: isToTeach };
   }
 
   /** Takes two seconds, and tells nobody of it meanwhile. Nothing is kept when it is stopped. */
@@ -188,9 +205,6 @@ export function library(query: URLSearchParams): Library {
       return { outcome: "saved", version: kept.version, kept_files: [] };
     },
     board_versions: () => [],
-    board_version: () => {
-      throw "The bench keeps no earlier versions.";
-    },
     restore_board_version: () => {
       throw "The bench keeps no earlier versions.";
     },
@@ -236,6 +250,7 @@ export function library(query: URLSearchParams): Library {
       return { ...settings };
     },
     chat: ({ board_id }) => chats.get(board_id) ?? [],
+    teaching: ({ board_id, stage }) => taught.get(`${board_id} ${stage}`) ?? null,
     clear_chat: ({ board_id }) => {
       chats.delete(board_id);
       return null;
@@ -251,6 +266,8 @@ export function library(query: URLSearchParams): Library {
       if (!board_id || !messages) throw "These changes were applied or discarded already.";
       // Copies: the screens hold what this library gave them.
       chats.set(board_id, messages.map((message) => (isIt(message) ? { ...message, state } : message)));
+      const { aim, stage } = messages.find(isIt)!;
+      if (state === "applied" && aim === "solve" && stage !== null) questions.solved(board_id, stage);
       return null;
     },
     write_challenge: write,
@@ -260,8 +277,11 @@ export function library(query: URLSearchParams): Library {
 }
 
 export function showApp(query: URLSearchParams): void {
+  standStill(query);
   const taught = query.get("lesson");
-  if (taught) Object.assign(LESSONS, { [taught]: () => Promise.resolve({ ...SAMPLE, id: taught }) });
+  // With `real` it is the lesson that BOB has, for a question whose board the bench can open.
+  const real = LESSONS["ticket-sales"]!;
+  if (taught) Object.assign(LESSONS, { [taught]: async () => ({ ...(query.has("real") ? await real() : SAMPLE), id: taught }) });
   const commands = window.parent.benchLibrary ?? library(query);
   // On the window whose library it is, because the events of Tauri go to the page that sends them.
   (window.parent.benchLibrary ? window.parent : window).benchTells = (piece) => emit("chat-text", piece);
@@ -280,6 +300,7 @@ export function showApp(query: URLSearchParams): void {
     { shouldMockEvents: true },
   );
   packs.load().catch(() => {});
+  followTheme(chosen);
   listenForSettings();
   window.addEventListener("focus", () => void emit("tauri://focus", true));
   window.benchApp = {

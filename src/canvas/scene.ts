@@ -62,9 +62,6 @@ export const keepKeys = (e: { target: EventTarget | null; metaKey: boolean; ctrl
 /** Whether the focus is in a question of BOB's, which stands before something is lost. Of the keys only undo and redo go on from there. */
 export const onQuestion = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[role="alertdialog"]') !== null;
 
-/** Whether the focus is in something of BOB's that lies over the drawing: Escape closes that, and nothing beside the drawing. */
-export const onLayer = (target: EventTarget | null): boolean => target instanceof Element && target.closest(".layer") !== null;
-
 /**
  * Ends what is being typed, a name or a note of BOB's or a text on the canvas, by taking the focus from its field. Excalidraw
  * tells of that change only once it has drawn it, so whoever saves the drawing next waits for this.

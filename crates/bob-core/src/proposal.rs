@@ -2,7 +2,7 @@
 //! `</changes>`, each a [`Change`] as JSON. BOB keeps them with the message, and never shows the block.
 //! Nothing changes on the board by this: the learner sees the changes there first, and decides.
 //!
-//! A review says in such a block whether the stage is ready. That is no change.
+//! A review says in such a block whether the stage is ready, and an answer that teaches has its steps there. Neither is a change.
 
 use std::collections::HashSet;
 
@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::challenge::shortened;
-use crate::chat::plain;
+use crate::chat::{ON_THE_BOARD, plain};
 use crate::design::{first, one_line};
+use crate::teaching::{self, Step};
 use crate::{Aim, Design, Ended};
 
 mod blocks;
@@ -21,11 +22,17 @@ pub use blocks::Spoken;
 
 /// The most changes of one answer. The rules for Claude say it too.
 const EDIT_LIMIT: usize = 12;
+/// The same for a solution of a stage that is drawn: all its pieces, their arrows and the lines about them. The rules say it too.
+const SOLUTION_LIMIT: usize = 40;
 /// The most characters of a name, of the words on a connection, and of an id. `src/pieces/bob.ts` cuts names there.
 const NAME_LIMIT: usize = 60;
 /// The most characters of the reason for a change, and of a line for the document. The rules for a solution say both too.
 const WHY_LIMIT: usize = 300;
 const LINE_LIMIT: usize = 500;
+/// The most comments of a solution, and of each the most words, which its rules say too, and characters.
+const COMMENT_LIMIT: usize = 4;
+const COMMENT_WORDS: usize = 8;
+const COMMENT_LETTERS: usize = 80;
 
 /// The changes that one answer proposes.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -87,15 +94,36 @@ pub enum Edit {
     },
     /// A line for the document of the stage that the question was about.
     Write { text: String },
+    /// A few words to remember a piece by, which stand beside it on the board. They come after all other changes, and go with
+    /// their piece: the learner is not asked about them, nor told of one that was left out.
+    Comment { of: String, text: String },
 }
 
 impl Edit {
+    /// The same change with other ids, also for the one that it gives to a new piece.
+    pub(crate) fn with_ids(mut self, of: impl Fn(&str) -> String) -> Self {
+        let ids = match &mut self {
+            Self::Add { id, group, near, .. } => [Some(id), group.as_mut(), near.as_mut()],
+            Self::Connect { from, to, .. } => [Some(from), Some(to), None],
+            Self::Remove { of } | Self::Rename { of, .. } | Self::Swap { of, .. } | Self::Comment { of, .. } => {
+                [Some(of), None, None]
+            }
+            Self::Write { .. } => [None, None, None],
+        };
+        for id in ids.into_iter().flatten() {
+            *id = of(id);
+        }
+        self
+    }
+
     /// The ids of what it is about, without the one that it gives to a new piece.
     pub(crate) fn named(&self) -> impl Iterator<Item = &str> {
         let (one, other) = match self {
             Self::Add { group, near, .. } => (group.as_deref(), near.as_deref()),
             Self::Connect { from, to, .. } => (Some(from.as_str()), Some(to.as_str())),
-            Self::Remove { of } | Self::Rename { of, .. } | Self::Swap { of, .. } => (Some(of.as_str()), None),
+            Self::Remove { of } | Self::Rename { of, .. } | Self::Swap { of, .. } | Self::Comment { of, .. } => {
+                (Some(of.as_str()), None)
+            }
             Self::Write { .. } => (None, None),
         };
         one.into_iter().chain(other)
@@ -112,22 +140,31 @@ pub(crate) struct Split {
     pub(crate) ready: Option<bool>,
     /// The answer to a question says that the question makes no sense here.
     pub(crate) odd: bool,
+    /// The steps of an answer that teaches, enough of them for a lesson, or none.
+    pub(crate) steps: Vec<Step>,
 }
 
-/// An answer to this `aim` as its words, the changes that it proposes to `design`, and its verdict. One that the learner
+/// An answer `about` a stage or none as its words, the changes that it proposes to `design`, and its verdict. One that the learner
 /// stopped has only words. When there were changes and none can be used, the proposal has only their number.
 ///
 /// Only a review that ended whole has a verdict: another one may have broken off before it said all. And neither a review nor a
 /// comparison has changes. The first says what is missing and does not solve it, and the second is in words, so a change there
-/// is not one that the learner should hear about.
-pub(crate) fn split(raw: &str, ended: Ended, design: &Design, aim: Aim) -> Split {
+/// is not one that the learner should hear about. An answer that teaches has steps in their place, and only when it ended whole.
+pub(crate) fn split(raw: &str, ended: Ended, design: &Design, about: Option<(u8, Aim)>) -> Split {
+    let aim = about.map_or(Aim::Ask, |(_, aim)| aim);
+    let limit = match about {
+        Some((stage, Aim::Solve)) if ON_THE_BOARD.contains(&stage) => SOLUTION_LIMIT,
+        _ => EDIT_LIMIT,
+    };
     let Apart { text, changes } = blocks::apart(raw, ended != Ended::Whole);
     if ended == Ended::Stopped {
-        return Split { text, proposal: None, ready: None, odd: false };
+        return Split { text, proposal: None, ready: None, odd: false, steps: Vec::new() };
     }
     let mut proposal = Proposal::default();
+    let mut comments: Vec<Change> = Vec::new();
     let mut ready = None;
     let mut odd = false;
+    let mut steps = Vec::new();
     let mut added = HashSet::new();
     // The ids of new pieces that were left out. Another thing may have the same one, and Claude does not mean that. The forms
     // that are known to give nothing an id are apart from this.
@@ -143,12 +180,26 @@ pub(crate) fn split(raw: &str, ended: Ended, design: &Design, aim: Aim) -> Split
             odd = true;
             continue;
         }
-        if matches!(aim, Aim::Review | Aim::Compare) {
+        if aim == Aim::Teach && form == Some("step") {
+            let is_drawn = about.is_some_and(|(stage, _)| ON_THE_BOARD.contains(&stage));
+            steps.extend(teaching::step(fields, design, is_drawn));
+            continue;
+        }
+        if matches!(aim, Aim::Review | Aim::Compare | Aim::Teach) {
+            continue;
+        }
+        if form == Some("comment") {
+            let edit = serde_json::from_value(Value::Object(fields)).ok().filter(|edit: &Edit| {
+                let is_first = !comments.iter().any(|other| other.edit.named().eq(edit.named()));
+                let belongs = aim == Aim::Solve && limit == SOLUTION_LIMIT && comments.len() < COMMENT_LIMIT;
+                belongs && is_first && !edit.named().any(|id| lost.contains(id)) && fits(edit, design, &added)
+            });
+            comments.extend(edit.map(|edit| Change { edit, why: String::new() }));
             continue;
         }
         let is_new = !matches!(form, Some("connect" | "remove" | "rename" | "swap" | "write"));
         let new_id = fields.get("id").and_then(Value::as_str).filter(|_| is_new).map(str::to_owned);
-        let has_room = proposal.edits.len() < EDIT_LIMIT;
+        let has_room = proposal.edits.len() < limit;
         // A reason that cannot be read takes no change away.
         let why = fields.remove("why").and_then(|why| why.as_str().map(str::to_owned)).unwrap_or_default();
         let edit = serde_json::from_value(Value::Object(fields)).ok().filter(|edit: &Edit| {
@@ -170,12 +221,18 @@ pub(crate) fn split(raw: &str, ended: Ended, design: &Design, aim: Aim) -> Split
             }
         }
     }
+    // Beside a solution they are a help, and without one there is nothing to remember.
+    if !proposal.edits.is_empty() {
+        proposal.edits.append(&mut comments);
+    }
     let is_empty = proposal == Proposal::default();
     let ready = ready.filter(|_| aim == Aim::Review && ended == Ended::Whole);
     // Only a whole answer to a question, only where its block holds nothing else, for with changes it is no refusal, and
     // only where the block ends the answer: one that words follow is quoted, or Claude went on to answer.
     let odd = odd && aim == Aim::Ask && ended == Ended::Whole && is_empty && blocks::ends_in_a_block(raw);
-    Split { text, proposal: (!is_empty).then_some(proposal), ready, odd }
+    // One that broke off lacks its end, and the steps that the learner has may be whole.
+    let steps = if ended == Ended::Whole { teaching::lesson(steps) } else { Vec::new() };
+    Split { text, proposal: (!is_empty).then_some(proposal), ready, odd, steps }
 }
 
 /// What a verdict says. Claude may put the word in quotation marks.
@@ -236,7 +293,7 @@ fn words(text: &str, limit: usize) -> String {
 }
 
 /// A sentence or two in such a place. One that is too long shows that it went on.
-fn sentences(text: &str, limit: usize) -> String {
+pub(crate) fn sentences(text: &str, limit: usize) -> String {
     shortened(&one_line(&plain(text)), limit)
 }
 
@@ -260,6 +317,11 @@ fn fits(edit: &Edit, design: &Design, added: &HashSet<String>) -> bool {
         Edit::Rename { of, .. } => is_there(of),
         Edit::Swap { of, part, .. } => is_piece(of) && !part.is_empty(),
         Edit::Write { text } => !text.is_empty(),
+        Edit::Comment { of, text } => {
+            is_piece(of)
+                && (1..=COMMENT_WORDS).contains(&text.split_whitespace().count())
+                && text.chars().count() <= COMMENT_LETTERS
+        }
     }
 }
 
@@ -278,7 +340,7 @@ mod tests {
 
     /// The words and the changes of an answer to a question.
     fn split(raw: &str, ended: Ended, design: &Design) -> (String, Option<Proposal>) {
-        let Split { text, proposal, ready, .. } = super::split(raw, ended, design, Aim::Ask);
+        let Split { text, proposal, ready, .. } = super::split(raw, ended, design, None);
         assert_eq!(ready, None);
         (text, proposal)
     }
@@ -569,9 +631,110 @@ mod tests {
 
     /// What a solution proposes that has these lines in its block.
     fn solved(lines: &[&str]) -> Proposal {
-        super::split(&format!("<changes>\n{}\n</changes>", lines.join("\n")), Ended::Whole, &board(), Aim::Solve)
-            .proposal
-            .unwrap()
+        proposed_about(lines, Some((4, Aim::Solve)))
+    }
+
+    /// What an answer about this proposes that has these lines in its block.
+    fn proposed_about(lines: &[&str], about: Option<(u8, Aim)>) -> Proposal {
+        super::split(&format!("<changes>\n{}\n</changes>", lines.join("\n")), Ended::Whole, &board(), about).proposal.unwrap()
+    }
+
+    /// A drawn stage lost most of its arrows at the limit of a question: the pieces had taken the places.
+    #[test]
+    fn a_solution_of_a_drawn_stage_comes_through_whole() {
+        let add = |n: usize| json!({ "do": "add", "id": format!("n{n}"), "part": "Redis", "kind": "cache" }).to_string();
+        let connect =
+            |from: usize, to: usize| json!({ "do": "connect", "from": format!("n{from}"), "to": format!("n{to}") }).to_string();
+        let pieces = (1..=9).map(add);
+        let arrows = (1..=8).map(|n| connect(n, n + 1)).chain((1..=3).map(|n| connect(n, n + 4)));
+        let design: Vec<String> = pieces.chain(arrows).collect();
+        let long: Vec<String> = (1..=41).map(|n| json!({ "do": "write", "text": n.to_string() }).to_string()).collect();
+        let names: Vec<String> =
+            (1..=41).map(|n| json!({ "do": "rename", "of": "p1", "name": n.to_string() }).to_string()).collect();
+        let count = |lines: &[String], about| {
+            let lines: Vec<_> = lines.iter().map(String::as_str).collect();
+            let Proposal { edits, dropped } = proposed_about(&lines, about);
+            (edits.len(), dropped)
+        };
+        for stage in 5..=8 {
+            let about = Some((stage, Aim::Solve));
+            assert_eq!(count(&design, about), (20, 0), "{stage}");
+            assert_eq!(count(&long[..40], about), (40, 0), "{stage}");
+            assert_eq!(count(&long, about), (40, 1), "{stage}");
+        }
+        // A written stage has lines only, and a question is no solution.
+        for stage in [1, 2, 3, 4, 9] {
+            assert_eq!(count(&long, Some((stage, Aim::Solve))), (12, 29), "{stage}");
+        }
+        for about in [None, Some((6, Aim::Ask))] {
+            assert_eq!(count(&names, about), (12, 29), "{about:?}");
+        }
+    }
+
+    /// The remarks beside the pieces of a solution, as the screens get them after its other changes, and how many were dropped.
+    fn remarks(lines: &[&str], about: Option<(u8, Aim)>) -> (Value, u32) {
+        let Proposal { edits, dropped } = proposed_about(lines, about);
+        let edits = edits.into_iter().map(|change| to_value(change).unwrap()).filter(|change| change["do"] == "comment");
+        (edits.collect(), dropped)
+    }
+
+    #[test]
+    fn a_drawn_solution_has_at_most_four_short_comments_and_the_rest_goes_without_a_word() {
+        let add = |n: usize| json!({ "do": "add", "id": format!("n{n}"), "part": "Redis", "kind": "cache" }).to_string();
+        let comment = |of: &str, text: &str| json!({ "do": "comment", "of": of, "text": text }).to_string();
+        let given = |of: &str, text: &str| json!({ "do": "comment", "of": of, "text": text, "why": "" });
+        let pieces: Vec<String> = (1..=6).map(add).collect();
+        let of = |comments: &[String]| {
+            let lines: Vec<_> = pieces.iter().chain(comments).map(String::as_str).collect();
+            remarks(&lines, Some((6, Aim::Solve)))
+        };
+        let five: Vec<_> = (1..=5).map(|n| comment(&format!("n{n}"), "keeps no data itself")).collect();
+        let four: Value = (1..=4).map(|n| given(&format!("n{n}"), "keeps no data itself")).collect();
+        assert_eq!(of(&five), (four, 0));
+
+        let eight = "one two three four five six seven eight";
+        let fine = json!([given("n1", eight)]);
+        // One word too many, letters without end, no words, and pieces, groups and arrows that are not meant.
+        let wrong = [
+            comment("n2", &format!("{eight} nine")),
+            comment("n2", &"a".repeat(81)),
+            comment("n2", " \n"),
+            comment("n9", "is not there"),
+            comment("g1", "a group"),
+            comment("c1", "an arrow"),
+            comment("b1", "drawn by hand"),
+            r#"{"do":"comment","of":"n2"}"#.into(),
+            // One piece has one.
+            comment("n1", "a second one"),
+        ];
+        assert_eq!(of(&[&[comment("n1", eight)], &wrong[..]].concat()), (fine, 0));
+        // A reason of its own is not kept, and the words are plain ones on one line.
+        let odd = r#"{"do":"comment","of":"p1","text":" keeps [[p2|the counts]]\n </changes>","why":"because"}"#;
+        assert_eq!(of(&[odd.into()]), (json!([given("p1", "keeps the counts </changes>")]), 0));
+    }
+
+    /// They go with the pieces, and take the place of none.
+    #[test]
+    fn comments_come_after_the_changes_and_take_no_place_of_theirs() {
+        let mut lines = vec![r#"{"do":"comment","of":"p1","text":"keeps no data itself"}"#.to_owned()];
+        lines.extend((1..=40).map(|n| json!({ "do": "write", "text": n.to_string() }).to_string()));
+        lines.push(r#"{"do":"comment","of":"p2","text":"may lose a click"}"#.into());
+        let lines: Vec<_> = lines.iter().map(String::as_str).collect();
+        let Proposal { edits, dropped } = proposed_about(&lines, Some((6, Aim::Solve)));
+        assert_eq!((edits.len(), dropped), (42, 0));
+        let forms: Vec<_> = edits.iter().map(|change| to_value(change).unwrap()["do"].clone()).collect();
+        assert_eq!(forms.iter().position(|form| form == "comment"), Some(40));
+    }
+
+    #[test]
+    fn a_comment_belongs_to_a_drawn_solution_and_never_comes_alone() {
+        let lines =
+            [r#"{"do":"rename","of":"p1","name":"Links"}"#, r#"{"do":"comment","of":"p1","text":"keeps no data itself"}"#];
+        for about in [None, Some((6, Aim::Ask)), Some((3, Aim::Solve))] {
+            assert_eq!(remarks(&lines, about), (json!([]), 0), "{about:?}");
+        }
+        let alone = format!("<changes>\n{}\n</changes>", lines[1]);
+        assert_eq!(super::split(&alone, Ended::Whole, &board(), Some((6, Aim::Solve))).proposal, None);
     }
 
     #[test]

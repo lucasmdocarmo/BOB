@@ -1,0 +1,7 @@
+{"type":"system","subtype":"init","tools":[],"apiKeySource":"none"}
+{"type":"stream_event","event":{"type":"message_start"}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Use a cache."}}}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}
+{"type":"stream_event","event":{"type":"message_stop"}}
+{"type":"result","subtype":"success","is_error":false,"result":"Use a cache.","stop_reason":"end_turn","usage":{"input_tokens":9,"output_tokens":90},"modelUsage":{"claude-sonnet-5-6":{"inputTokens":9,"outputTokens":90}}}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","rateLimitType":"five_hour","overageStatus":"allowed","overageInUse":true}}

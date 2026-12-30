@@ -14,18 +14,20 @@ A lesson has one chapter for each stage of a question, in this order. `wrongIn` 
 | | Chapter | Holds |
 |---|---|---|
 | 1 | Requirements | What it must do, how well, and what is left out |
-| 2 | Back of the envelope | The assumed numbers, and sums that each settle something |
-| 3 | Core entities | A small example first, then the things, what is kept of each, and how they belong together |
-| 4 | API and interfaces | The calls, why they look like this, and what we ask of others |
-| 5 | Data flow | One case from start to end as a `flow`: numbered steps on a drawing in which our system is a single box |
-| 6 | System design | The first drawing, step by step, until the whole way works |
-| 7 | Failures, security, growth and resilience | What stops, who may do what, what breaks first when it grows. It stands on chapter 6 **alone** |
-| 8 | Deep dives | The hard parts. The first goes on from the last drawing of chapter 7 |
-| 9 | Any questions? | The whole in a minute, what to defend and to change, what is open, practice |
+| 2 | Back of The Envelope | The assumed numbers, and sums that each settle something |
+| 3 | Core Entities | A small example first, then the things, what is kept of each, and how they belong together |
+| 4 | API Design | The calls, why they look like this, and what we ask of others |
+| 5 | Data Flow | One case from start to end as a `flow`: numbered steps on a drawing in which our system is a single box |
+| 6 | System Design | The first drawing, step by step, until the whole way works |
+| 7 | Enhancements | What stops, who may do what, what breaks first when it grows. It stands on chapter 6 **alone** |
+| 8 | Deep Dives | The hard parts. The first goes on from the last drawing of chapter 7 |
+| 9 | Any Questions? | The whole in a minute, what to defend and to change, what is open, practice |
 
 A part, word or choice that only a deep dive brings may not stand in chapters 1 to 7, nor in a card that opens there. A need gets its tick at the step where all of it holds, also when an earlier step did half of it.
 
-Words right after a `flow` keep its drawing and its numbers in view, so they may speak of "step 5". A `words` part may also stand between two hard parts, for a question that needs only a few sentences.
+The drawings of the chapters are one design. A part has the same `key` in all of them, also when a later chapter calls it something else, and the last drawing has every key: "Put this on my board" adds to the learner's board only the keys that are not there yet, and takes away the arrows and parts that the later chapter no longer has, unless the learner has touched them.
+
+Words right after a `flow` keep its drawing and its numbers in view, so they may speak of "step 5". A `words` part may also stand between two hard parts, for a question that needs only a few sentences. `answers` in a `words` part has the numbers, from 1, of the lines that are an answer to the stage: "Put this on my board" takes those along, and leaves the lines that only speak to the reader. Every chapter needs something for the board.
 
 Where money or a place in a line is at stake, read each step again as if the same news came twice at the same moment, came late, and never came. "Look, then write" is wrong there too: what may count only once is written first. And for each thing that can get lost, name the part that asks again, and draw it.
 

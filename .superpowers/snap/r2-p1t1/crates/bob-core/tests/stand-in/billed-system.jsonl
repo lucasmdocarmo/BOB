@@ -1,0 +1,9 @@
+{"type":"system","subtype":"init","tools":[],"apiKeySource":"none"}
+{"type":"system","subtype":"notice","content":[{"text":"Your claude.ai login expired. Claude Code tried your saved Claude Console API key instead."}]}
+{"type":"stream_event","event":{"type":"message_start"}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Use "}}}
+#hang 30
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"a cache."}}}
+{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}
+{"type":"stream_event","event":{"type":"message_stop"}}
+{"type":"result","subtype":"success","is_error":false,"result":"Use a cache.","stop_reason":"end_turn","usage":{"input_tokens":9,"output_tokens":90},"modelUsage":{"claude-sonnet-5-6":{"inputTokens":9,"outputTokens":90}}}

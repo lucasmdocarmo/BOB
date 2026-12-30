@@ -1,7 +1,7 @@
 // The notes of the written stages on the canvas: their words, their places, and which results want one.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NOTE, lastNoted, madeRoom, newest, noteText, placeOf, unnoted } from "../../src/challenge/notes.ts";
+import { MORE, NOTE, lastNoted, madeRoom, newest, noteText, placeOf, unnoted } from "../../src/challenge/notes.ts";
 import { STAGES } from "../../src/challenge/stages.ts";
 import { isNewer, noteOf, roleOf, withoutNotes } from "../../src/pieces/bob.ts";
 import { designOf } from "../../src/pieces/design.ts";
@@ -20,22 +20,52 @@ test("an empty answer makes no note", () => {
   for (const nothing of ["", "  ", "\n\n", " \t\r\n "]) assert.equal(noteText(1, nothing), "");
 });
 
-test("a note has at most eight lines and 400 characters, and says where it was cut", () => {
+test("a note has at most eight lines and 400 characters, and an answer that is longer ends at a whole point, with a way to the rest", () => {
   const eight = Array.from({ length: 8 }, (_, n) => `- line ${n + 1}`).join("\n");
   assert.equal(body(noteText(1, eight)), eight);
-  assert.equal(body(noteText(1, `${eight}\n- line 9`)), `${eight}...`);
+  const seven = eight.split("\n").slice(0, 7).join("\n");
+  assert.equal(body(noteText(1, `${eight}\n- line 9`)), `${seven}\n${MORE}`);
   assert.equal(body(noteText(1, "a".repeat(400))), "a".repeat(400));
-  assert.equal(body(noteText(1, "a".repeat(401))), `${"a".repeat(397)}...`);
+  const [first, second] = [`- ${"a".repeat(250)}`, `- ${"b".repeat(200)}`];
+  assert.equal(body(noteText(1, `${first}\n${second}`)), `${first}\n${MORE}`);
+  // A title of points that are not there says nothing.
+  assert.equal(body(noteText(1, `${first}\nNot now:\n${second}`)), `${first}\n${MORE}`);
+});
+
+test("a long point ends at a whole sentence", () => {
+  const [one, two] = ["About 1.5 million people write, e.g. from a phone.", "Each of them reads far more than that!"];
+  const long = `${one} ${two} ${"and so on ".repeat(40)}`;
+  assert.equal(body(noteText(1, long)), `${one} ${two}\n${MORE}`);
+  assert.equal(body(noteText(1, `- Short\n${long}`)), `- Short\n${one} ${two}\n${MORE}`);
+  // The number of a point is no sentence.
+  assert.equal(body(noteText(1, `- Short\n1. ${"and so on ".repeat(60)}`)), `- Short\n${MORE}`);
+});
+
+test("one sentence that is too long ends at a whole word, and says that it goes on", () => {
+  const said = body(noteText(1, "word ".repeat(100)));
+  assert.match(said, /^(word )+word\.\.\.\nmore$/);
+  assert.ok(letters(said) <= 400 + 5, said);
   const smile = "\u{1F600}";
-  const cut = body(noteText(1, smile.repeat(500)));
-  assert.equal(letters(cut), 400);
-  assert.equal(cut, `${smile.repeat(397)}...`);
+  assert.equal(body(noteText(1, smile.repeat(500))), `${smile.repeat(397)}...\n${MORE}`);
+});
+
+test("no note is longer than its limits, and what it leaves out it says", () => {
+  const words = ["Reads:", "12,000 a second.", "- a point", "and", "Why? Because.", "\n", "1.5", "x".repeat(90), "\n- "];
+  let at = 5;
+  for (let n = 0; n < 300; n += 1) {
+    const answer = Array.from({ length: 1 + (n % 60) }, () => words[(at = (at * 1103515245 + 12345) % 2147483648) % words.length]).join(" ");
+    const said = body(noteText(2, answer));
+    const kept = said.endsWith(`\n${MORE}`) ? said.slice(0, -MORE.length - 1) : said;
+    assert.ok(said.split("\n").length <= 8 && letters(kept) <= 400, said);
+    const whole = body(noteText(2, answer)) === kept;
+    if (whole) assert.equal(kept, answer.split("\n").map((line) => line.trimEnd()).filter(Boolean).join("\n"));
+  }
 });
 
 test("blank lines do not count, and Excalidraw finds nothing to rewrite", () => {
   assert.equal(body(noteText(1, "\n\nOne  \r\n\r\n\n  - Two\tthree\n\n")), "One\n  - Two three");
   assert.equal(body(noteText(1, "One\rTwo")), "One\nTwo");
-  assert.equal(body(noteText(1, `${"a".repeat(396)} ${"b".repeat(50)}`)), `${"a".repeat(396)}...`);
+  assert.equal(body(noteText(1, `${"a".repeat(396)} ${"b".repeat(50)}`)), `${"a".repeat(396)}...\n${MORE}`);
   assert.equal(body(noteText(1, "cafe\u0301")), "caf\u00e9");
 });
 
@@ -198,4 +228,18 @@ test("the device keeps it for every board, and what cannot be read there is noth
   use({ getItem: () => store, setItem: () => { throw new Error("Full."); } });
   lastNoted.set("six", "f");
   assert.equal(lastNoted.get("six"), "f");
+});
+
+test("a short form with a point ends no sentence", () => {
+  const rest = "and so on ".repeat(50);
+  const cut = (text) => body(noteText(1, `${text} ${rest}`));
+  for (const middle of ["Use a store, e.g. Redis or another one", "Take one of two, i.e. the nearest", "It is approx. 10 TB", "Weigh SQL vs. a log", "Photos, films, etc. are kept", "Photos, films, etc. 10 of each", "It runs in the U.S. East zone"]) {
+    assert.equal(cut(`We need 3.5 TB a year. ${middle}`), `We need 3.5 TB a year.\n${MORE}`, middle);
+  }
+  assert.equal(cut("We keep photos, films, etc. The rest goes"), `We keep photos, films, etc.\n${MORE}`);
+});
+
+test("a title alone is no note: the beginning of what follows it stands there too", () => {
+  const said = body(noteText(1, `Functional:\n- ${"and so on ".repeat(60)}`));
+  assert.match(said, /^Functional:\n- and so on .*(and|so|on)\.\.\.\nmore$/s);
 });

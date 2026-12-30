@@ -1,4 +1,5 @@
-/* A lesson: its words at the left, one drawing at the right. The page is light while it shows. */
+/* A lesson: its words at the left, one drawing at the right. These styles stay on the page when the
+   board shows again, so what has a class that the board has too is named with .lesson before it. */
 
 /* The row of its chapters under the bar: their numbers, the name of the open one, and the two ways on. */
 .chapter-bar { flex: none; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
@@ -11,7 +12,7 @@
 /* Cut short where there is no room for it. */
 .opens-with { flex: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.lesson { --weak: #a23b12; --good: #1c5fa8; --strong: #1c6b3a; flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.lesson { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
 .lesson > .bar h1 { margin: 0; }
 .lesson-body { position: relative; flex: 1; display: grid; grid-template-columns: minmax(340px, 38%) minmax(0, 1fr); min-height: 0; }
 .lesson-body:not([data-alone]) { grid-template-rows: auto minmax(0, 1fr); }
@@ -39,10 +40,10 @@
 .calls dt { font: 14px/1.5 ui-monospace, Menlo, monospace; }
 .calls dd { margin: 0 0 12px; }
 
-.needs { list-style: none; padding: 0 !important; }
-.needs li { display: flex; gap: 8px; color: var(--soft); }
-.needs li[data-met] { color: var(--ink); }
-.needs svg { flex: none; width: 14px; height: 14px; margin-top: .25em; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.lesson .needs { list-style: none; padding: 0 !important; }
+.lesson .needs li { display: flex; gap: 8px; color: var(--soft); }
+.lesson .needs li[data-met] { color: var(--ink); }
+.lesson .needs svg { flex: none; width: 14px; height: 14px; margin-top: .25em; fill: none; stroke: currentColor; stroke-width: 1.6; }
 /* Above both, where it lies over neither. */
 .needs-box { grid-column: 1 / -1; max-height: 40vh; overflow: auto; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; }
 .needs-box summary { padding: 7px 12px; font-weight: 600; cursor: pointer; }
@@ -65,13 +66,13 @@
 
 .your-turn { margin-top: 20px; padding: 14px 16px; border: 1px solid var(--soft); border-radius: 10px; }
 .your-turn h3 { margin-top: 0; }
-.way { padding: 2px 12px; margin: 0 -12px; border-radius: 10px; }
-.way[data-chosen] { background: var(--raise); }
-.way h4 button { padding: 0; border: 0; background: none; font-weight: 650; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.lesson .way { padding: 2px 12px; margin: 0 -12px; border-radius: 10px; }
+.lesson .way[data-chosen] { background: var(--raise); }
+.lesson .way h4 button { padding: 0; border: 0; background: none; font-weight: 650; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 .heard { margin: 20px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; }
 .heard p:last-child { margin: 0; }
 .press { margin: 12px 0; }
-.after { margin-top: 26px; border-top: 1px solid var(--line); }
+.lesson .after { margin-top: 26px; border-top: 1px solid var(--line); }
 
 .model { margin: 20px 0; padding: 4px 16px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .model h3 { margin-top: 10px; }
@@ -86,13 +87,14 @@
 .events { min-height: 0; list-style: none; padding: 0 !important; font-size: 14px; font-variant-numeric: tabular-nums; }
 .outcome { min-height: 1.5em; font-weight: 600; }
 
-/* The drawing, on white as a light board. */
+/* The drawing, on white as a light board, whatever the page has. */
 .shown { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--canvas); }
 .ways-bar { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
 .picture { position: relative; flex: 1; min-height: 0; }
 .frame { position: absolute; inset: 0; display: flex; padding: 14px; overflow: auto; overscroll-behavior: contain; }
 /* In the middle, and from its corner on once it is larger than its place. */
 .paper { position: relative; flex: none; margin: auto; }
+.shrinks { position: relative; transform-origin: 0 0; }
 .sheet, .sheet svg { display: block; width: 100%; height: 100%; }
 .around { position: absolute; border-radius: 8px; pointer-events: none; }
 .around[data-new] { outline: 2px solid var(--strong); outline-offset: 5px; }
@@ -108,10 +110,10 @@
 .around > .tag.breaks { right: 0; }
 /* A little out to the right: an arrow can leave a narrow piece in the middle of its lower side. */
 .around > .later { top: 100%; bottom: auto; right: -10px; margin: 7px 0 0; padding: 0; border: 0; background: none; pointer-events: auto; }
-.on-arrow, .number { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
-.number { min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--fill); color: var(--onfill); font-size: 12px; line-height: 20px; font-weight: 650; text-align: center; white-space: nowrap; }
+.lesson :is(.on-arrow, .number) { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+.lesson .number { min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--fill); color: var(--onfill); font-size: 12px; line-height: 20px; font-weight: 650; text-align: center; white-space: nowrap; }
 .zoom { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 .zoom button { min-width: 28px; min-height: 26px; border: 0; border-radius: 7px; background: none; }
 .zoom button:hover:not(:disabled) { background: var(--raise); }
-.under { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-top: 1px solid var(--line); }
-.under p { flex: 1; margin: 0; }
+.lesson .under { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-top: 1px solid var(--line); }
+.lesson .under p { flex: 1; margin: 0; }

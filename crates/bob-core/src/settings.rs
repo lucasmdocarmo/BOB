@@ -21,6 +21,10 @@ const TONES: &Offered = &[
     ("professional", "Professional"),
     ("friendly", "Friendly"),
 ];
+/// How the app itself looks.
+const THEMES: &Offered = &[("dark", "Dark"), ("light", "Light")];
+/// The ground that a new board gets. One that is there keeps its own.
+const BOARDS: &Offered = &[("light", "White"), ("dark", "Dark")];
 const YES_NO: &Offered = &[("false", "No"), ("true", "Yes")];
 
 /// The key under which it is kept that something other than the plan may have paid. It is no setting.
@@ -40,12 +44,17 @@ pub struct Settings {
     pub effort: String,
     pub language: String,
     pub tone: String,
+    pub theme: String,
+    /// The look that a new board begins in.
+    pub board: String,
     /// The learner has seen the note about usage credits.
     pub credits_noted: bool,
     pub models: Vec<Choice>,
     pub efforts: Vec<Choice>,
     pub languages: Vec<Choice>,
     pub tones: Vec<Choice>,
+    pub themes: Vec<Choice>,
+    pub boards: Vec<Choice>,
 }
 
 /// A language as every rule for Claude names it. One that is no choice counts as the default.
@@ -59,10 +68,12 @@ pub(crate) fn language_named(id: &str) -> &'static str {
 /// What may be chosen for a setting, and what it is until something is. `None` for a key that is no setting.
 fn setting(key: &str) -> Option<(&'static Offered, &'static str)> {
     match key {
-        "model" => Some((MODELS, "sonnet")),
+        "model" => Some((MODELS, "opus")),
         "effort" => Some((EFFORTS, "medium")),
         "language" => Some((LANGUAGES, "en")),
         "tone" => Some((TONES, "normal")),
+        "theme" => Some((THEMES, "dark")),
+        "board" => Some((BOARDS, "light")),
         "credits_noted" => Some((YES_NO, "false")),
         _ => None,
     }
@@ -98,11 +109,15 @@ impl Db {
             effort: chosen("effort"),
             language: chosen("language"),
             tone: chosen("tone"),
+            theme: chosen("theme"),
+            board: chosen("board"),
             credits_noted: chosen("credits_noted") == "true",
             models: choices(MODELS),
             efforts: choices(EFFORTS),
             languages: choices(LANGUAGES),
             tones: choices(TONES),
+            themes: choices(THEMES),
+            boards: choices(BOARDS),
         })
     }
 
@@ -212,13 +227,19 @@ mod tests {
         (model, effort, language, tone, *credits_noted)
     }
 
-    const DEFAULTS: (&str, &str, &str, &str, bool) = ("sonnet", "medium", "en", "normal", false);
+    /// How the app looks, and how a new board does.
+    fn looks(settings: &Settings) -> (&str, &str) {
+        (&settings.theme, &settings.board)
+    }
+
+    const DEFAULTS: (&str, &str, &str, &str, bool) = ("opus", "medium", "en", "normal", false);
 
     #[test]
     fn a_new_library_has_the_defaults_and_names_the_choices() {
         let (_dir, db, _) = library();
         let settings = db.settings().unwrap();
         assert_eq!(chosen(&settings), DEFAULTS);
+        assert_eq!(looks(&settings), ("dark", "light"));
         let sent = to_value(&settings).unwrap();
         assert_eq!(sent.get("mode"), None);
         let named = |key: &str| -> Vec<String> {
@@ -232,6 +253,8 @@ mod tests {
             named("tones"),
             ["normal Normal", "academic Academic", "efficient Efficient", "professional Professional", "friendly Friendly"]
         );
+        assert_eq!(named("themes"), ["dark Dark", "light Light"]);
+        assert_eq!(named("boards"), ["light White", "dark Dark"]);
     }
 
     /// A new language needs a name for Claude too, or it would be answered in English.
@@ -254,6 +277,8 @@ mod tests {
             ("tone", "rude"),
             ("mode", "coach"),
             ("credits_noted", "yes"),
+            ("theme", "system"),
+            ("board", "white"),
             ("api_key", "x"),
             ("credits_paying", "false"),
         ] {
@@ -272,6 +297,16 @@ mod tests {
         assert_eq!(chosen(&changed), expected);
         assert_eq!(chosen(&Db::open(&dir.path().join("bob.db")).unwrap().settings().unwrap()), expected);
         assert!(!chosen(&db.change_setting("credits_noted", "false").unwrap()).4);
+        db.change_setting("theme", "light").unwrap();
+        assert_eq!(looks(&db.change_setting("board", "dark").unwrap()), ("light", "dark"));
+    }
+
+    /// The default was another one once. Who chose it keeps it.
+    #[test]
+    fn a_model_that_was_chosen_stays() {
+        let (_dir, db, _) = library();
+        db.conn.execute("INSERT INTO settings (key, value) VALUES ('model', 'sonnet')", []).unwrap();
+        assert_eq!(db.settings().unwrap().model, "sonnet");
     }
 
     #[test]
@@ -280,10 +315,12 @@ mod tests {
         db.conn
             .execute_batch(
                 "INSERT INTO settings (key, value) VALUES ('model', 'fable'), ('effort', 'ultracode'), ('language', 'fr'),
-                 ('tone', ''), ('mode', 'coach'), ('credits_noted', '1'), ('something_newer', 'x')",
+                 ('tone', ''), ('mode', 'coach'), ('credits_noted', '1'), ('something_newer', 'x'),
+                 ('theme', 'system'), ('board', 'blue')",
             )
             .unwrap();
-        assert_eq!(chosen(&db.settings().unwrap()), DEFAULTS);
+        let settings = db.settings().unwrap();
+        assert_eq!((chosen(&settings), looks(&settings)), (DEFAULTS, ("dark", "light")));
     }
 
     #[test]

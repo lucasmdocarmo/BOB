@@ -43,6 +43,23 @@ pub struct OpenStage {
     pub stage: u8,
 }
 
+/// The stage that a solution of BOB's was taken for.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarkSolved {
+    pub board_id: String,
+    pub stage: u8,
+}
+
+/// Whether the learner is done with a question.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FinishQuestion {
+    pub board_id: String,
+    /// `false` takes it back.
+    pub finished: bool,
+}
+
 /// The answer of one stage, and the version that the screen started from.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -71,13 +88,16 @@ pub struct AttemptShown {
     pub questions: Vec<String>,
     pub stage: u8,
     pub answers: Vec<Answer>,
+    pub finished_at: Option<i64>,
+    /// The print of what Claude last compared with a strong answer.
+    pub compared: Option<String>,
 }
 
 impl From<Attempt> for AttemptShown {
-    fn from(Attempt { board_id, question, challenge, stage, answers }: Attempt) -> Self {
+    fn from(Attempt { board_id, question, challenge, stage, answers, finished_at, compared }: Attempt) -> Self {
         let questions = challenge.stages.into_iter().map(|StageGuide { question, .. }| question).collect();
         let (title, difficulty, brief) = (challenge.title, challenge.difficulty, challenge.brief);
-        Self { board_id, question, title, difficulty, brief, questions, stage, answers }
+        Self { board_id, question, title, difficulty, brief, questions, stage, answers, finished_at, compared }
     }
 }
 
@@ -131,6 +151,16 @@ pub fn attempt(library: State<Library>, ask: AttemptOf) -> Result<Option<Attempt
 #[tauri::command(async)]
 pub fn open_stage(library: State<Library>, ask: OpenStage) -> Result<()> {
     library.with(|db| db.open_stage(&ask.board_id, ask.stage, now()))
+}
+
+#[tauri::command(async)]
+pub fn mark_solved(library: State<Library>, ask: MarkSolved) -> Result<()> {
+    library.with(|db| db.mark_solved(&ask.board_id, ask.stage))
+}
+
+#[tauri::command(async)]
+pub fn finish_question(library: State<Library>, ask: FinishQuestion) -> Result<()> {
+    library.with(|db| db.finish_question(&ask.board_id, ask.finished, now()))
 }
 
 #[tauri::command(async)]
@@ -214,6 +244,11 @@ mod tests {
         assert_eq!(attempt.stage, 1);
         assert_eq!(attempt.questions, (1..=9).map(|n| format!("Opening {n}?")).collect::<Vec<_>>());
         assert_eq!((attempt.answers.len(), attempt.answers[1].text.as_str(), attempt.answers[1].version), (9, "40 a second", 1));
+        assert_eq!((attempt.finished_at, attempt.compared), (None, None));
+        db.mark_solved(&board_id, 6).unwrap();
+        db.finish_question(&board_id, true, 4000).unwrap();
+        let attempt = shown(&db, &board_id).unwrap().unwrap();
+        assert_eq!((attempt.answers[5].solved, attempt.finished_at), (true, Some(4000)));
     }
 
     #[test]

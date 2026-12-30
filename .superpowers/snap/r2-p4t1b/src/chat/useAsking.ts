@@ -1,0 +1,203 @@
+// What goes out to Claude from the board that is open: the one place that knows whether a question can, for the chat's box and what
+// it offers, and for the buttons of an attempt. It stands beside the chat's panel, which need not show when one of those is pressed.
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { errorText } from "../api/tauri.ts";
+import type { Aim, Attempt, Design } from "../api/types.ts";
+import { later } from "../board/useBoardSaving.ts";
+import type { Bob } from "../canvas/bob.ts";
+import { finishTyping } from "../canvas/scene.ts";
+import { tooLong, type OpenAttempt } from "../challenge/attempt.ts";
+import { isWritten } from "../challenge/stages.ts";
+import { isBare, printOf, printOfAll, stateOf } from "../challenge/state.ts";
+import { claude, claudeWords } from "../claude/status.ts";
+import { settled } from "../saving/settle.ts";
+import { settings } from "../settings/store.ts";
+import type { Chat } from "./asking.ts";
+import { EMPTY, EMPTY_WRITTEN, STILL_ANSWERING, UNCHANGED } from "./words.ts";
+
+/** An arrow that joins nothing is not told of, nor are the words on it. */
+const NOT_SEEN = "Claude cannot see pen lines, pictures, shapes without words, or arrows that join nothing. Name what you drew, or write a few words.";
+/** Under the line at the top of the board, which has the reason and "Try again". */
+const UNREAD = 'BOB could not read whether this board belongs to a question, so Claude cannot be asked yet. Press "Try again" at the top.';
+const NO_BOARD = "The board is not there yet. Ask again in a moment.";
+const UNNOTED = "Read the note about usage credits in the chat first.";
+/** The box says it by itself, and has "Send" off. The buttons of an attempt are on all the same. */
+const STILL_LOOKING = "BOB is still looking for Claude. Press again in a moment.";
+/** So long the library has for the document, as when a board is left, in ms. */
+const PATIENCE = 5000;
+
+/** A question that a button asks. `another` is for a solution that differs from the one there is. */
+export type By = { aim: Aim; another?: boolean };
+export type Asker = {
+  /** Whether a question can go out now, if there is one. */
+  canAsk: boolean;
+  /** Why nothing can go out until the attempt is read, or "". What else can be in the way the chat knows itself. */
+  why: string;
+  /** An answer is on its way, and nothing else can be asked. */
+  isAnswering: boolean;
+  /**
+   * On an attempt it is about the stage that is open now, whichever is by the time the answer comes. Without `by` the learner typed it, or
+   * took one that the chat offers. An answer that is empty, or that Claude has judged as it stands, never goes out.
+   */
+  ask: (question: string, by?: By) => void;
+  /** Why Claude cannot be asked at this moment, or "". */
+  whyNot: () => string;
+  /** Has the chat say that BOB still looks for Claude, if it does. True then: a press can ask nothing yet. */
+  tellIfLooking: () => boolean;
+};
+
+const never = () => () => {};
+/** What the screen of the board does for it. */
+type Screen = {
+  /** Whether anything at all is on the board, also what Claude cannot be told of. */
+  isDrawnOn: () => boolean;
+  /** Says under the buttons why nothing goes out. */
+  say: (why: string) => void;
+  /** Shows the chat, which has the answer, or the reason why there is none. */
+  toChat: () => void;
+};
+
+const ALONE: Screen = { isDrawnOn: () => false, say: () => {}, toChat: () => {} };
+
+/**
+ * `attempt` is null, or has no question, for a board of its own. What this listens to stays the same while an answer comes or a word is
+ * typed.
+ */
+export function useAsking(chat: Chat, bob: Bob | null, attempt: OpenAttempt | null, { isDrawnOn, say, toChat }: Screen = ALONE): Asker {
+  const isReady = useSyncExternalStore(claude.watch, () => claudeWords(claude.get()).ready && !claude.looking());
+  const isNoted = useSyncExternalStore(settings.watch, () => settings.get()?.credits_noted === true);
+  const isAnswering = useSyncExternalStore(chat.watch, () => chat.get().asking !== null);
+  const isOpen = useSyncExternalStore(chat.watch, () => chat.get().state === "ready" && !chat.get().isClearing);
+  const watchAttempt = attempt?.watch ?? never;
+  const isReading = useSyncExternalStore(watchAttempt, () => attempt?.get().state === "reading");
+  // Claude would not be told the question, and could give the answer away.
+  const isUnread = useSyncExternalStore(watchAttempt, () => attempt?.get().state === "unread");
+  const canAsk = isReady && isNoted && isOpen && !isAnswering && bob !== null && !isReading && !isUnread;
+
+  const canvas = useRef(bob);
+  useEffect(() => {
+    canvas.current = bob;
+  }, [bob]);
+  const isLeft = useRef(false);
+  useEffect(() => {
+    isLeft.current = false;
+    return () => void (isLeft.current = true);
+  }, []);
+  /** From a press until its answer is there. The screen shows it only with the question. */
+  const isUnderWay = useRef(false);
+  const tellIfLooking = () => {
+    if (!claude.looking()) return false;
+    chat.say(STILL_LOOKING);
+    return true;
+  };
+  useEffect(
+    () =>
+      claude.watch(() => {
+        // When Claude cannot be asked, or not before the note about credits is read, the chat says so by now, and to press again would
+        // be no help.
+        const isOn = claudeWords(claude.get()).ready && settings.get()?.credits_noted;
+        if (chat.get().notice === STILL_LOOKING && !claude.looking() && !isOn) chat.say("");
+      }),
+    [chat],
+  );
+
+  /** Ends what is being typed on the board. */
+  const finishBoard = async () => {
+    // In the chat and in the document nothing on the board is being typed any more, and the focus stays there.
+    if (!document.activeElement?.closest(".chat, .document")) await finishTyping();
+    // What ended by itself, when the focus came here, is told of a moment later.
+    await new Promise<void>((done) => setTimeout(done));
+  };
+  /** The board as it is, once the library has every word of the document: Claude is given what stands there. */
+  const read = async (): Promise<Design> => {
+    const isSaved = attempt?.get().attempt ? settled(attempt.flush, PATIENCE, later) : true;
+    await finishBoard();
+    if (attempt && !(await isSaved)) {
+      const { saving, attempt: at } = attempt.get();
+      const long = at?.answers.findIndex(({ text }) => tooLong(text)) ?? -1;
+      if (long >= 0) throw `Claude was not asked. The answer to stage ${long + 1} is too long to be saved.`;
+      throw `Claude was not asked, because the document could not be saved. ${saving.name === "failed" ? saving.why : "BOB's library does not answer."}`;
+    }
+    if (!canvas.current) throw NO_BOARD;
+    return canvas.current.design();
+  };
+  /** For what a button asks, nothing is selected: BOB selects too, as after "Put this on my board", and Claude is told that the learner did. */
+  const readAll = async (): Promise<Design> => ({ ...(await read()), selected: [] });
+
+  const whyNot = (): string => {
+    if (isUnread) return UNREAD;
+    if (claude.looking()) return STILL_LOOKING;
+    const { ready, title, help } = claudeWords(claude.get());
+    if (!ready) return claude.failure() || `${title}. ${help}`;
+    if (settings.get()?.credits_noted !== true) return UNNOTED;
+    if (chat.get().asking) return STILL_ANSWERING;
+    return chat.get().state === "ready" && !chat.get().isClearing && canvas.current && !isReading ? "" : NO_BOARD;
+  };
+
+  /** Why this answer, or for a comparison all nine, is not to be judged as it stands. BOB knows that by itself, and it costs no request. */
+  const whyNotJudged = ({ stage, answers, compared }: Attempt, aim: Aim, design: Design): string => {
+    const nothing = () => (isDrawnOn() ? NOT_SEEN : EMPTY);
+    if (aim === "compare") {
+      const texts = answers.map(({ text }) => text);
+      if (compared === printOfAll(texts, design)) return UNCHANGED;
+      return isBare(design) && texts.every((text) => !text.trim()) ? nothing() : "";
+    }
+    const answer = answers[stage - 1]!;
+    const { name } = stateOf(answer, isBare(design), printOf(stage, answer.text, design), stage);
+    if (name === "submitted") return UNCHANGED;
+    return name !== "empty" ? "" : isWritten(stage) ? EMPTY_WRITTEN : nothing();
+  };
+
+  /** Sends what a button asks, or says why not. */
+  const press = async (question: string, { aim, another = false }: By) => {
+    const stage = attempt?.get().attempt?.stage ?? 0;
+    const isJudging = aim === "review" || aim === "compare";
+    if (isJudging) {
+      if (aim === "compare" || !isWritten(stage)) await finishBoard();
+      // Nothing goes out from a board that is no longer there.
+      if (isLeft.current) return;
+      const at = attempt?.get().attempt;
+      const why = at && canvas.current ? whyNotJudged(at, aim, canvas.current.design()) : "";
+      if (why) return say(why);
+    }
+    if (chat.get().asking) return say(STILL_ANSWERING);
+    toChat();
+    // The chat has the reason, and what to do about it.
+    if (tellIfLooking() || whyNot()) return;
+    /** Of the words and the drawing that go out: the learner can go on with both while Claude judges them. */
+    let print: string | null = null;
+    const printed = (design: Design) => {
+      const texts = attempt?.get().attempt?.answers.map(({ text }) => text) ?? [];
+      return (print = aim === "compare" ? printOfAll(texts, design) : printOf(stage, texts[stage - 1] ?? "", design));
+    };
+    const about = stage ? { stage, aim, another, print: null } : null;
+    const kept = await chat.ask(question, readAll, about, { isPressed: true, print: isJudging ? printed : undefined });
+    // As the library has kept it with the answer.
+    for (const { role, stage: of, ready, ended, proposal } of kept) {
+      if (role !== "claude" || of === null) continue;
+      if (ready !== null) attempt?.judged(of, ready, print);
+      if (aim === "compare" && ended === "whole") attempt?.compared(print);
+      if (aim === "solve" && ended === "whole" && !proposal) attempt?.solved(of);
+    }
+  };
+  const type = async (question: string) => {
+    const stage = attempt?.get().attempt?.stage;
+    await chat.ask(question, read, stage === undefined ? null : { stage, aim: "ask", another: false, print: null });
+  };
+
+  return {
+    canAsk,
+    why: isUnread ? UNREAD : "",
+    isAnswering,
+    ask: (question, by) => {
+      if (isUnderWay.current) return void (by && chat.get().asking && say(STILL_ANSWERING));
+      if (!question.trim() || (!by && !canAsk)) return;
+      isUnderWay.current = true;
+      void (by ? press(question, by) : type(question))
+        .catch((e: unknown) => chat.say(errorText(e)))
+        .finally(() => (isUnderWay.current = false));
+    },
+    whyNot,
+    tellIfLooking,
+  };
+}

@@ -176,6 +176,16 @@ function General({ chosen, change }: { chosen: Chosen; change: Change }): ReactN
   return (
     <>
       <section>
+        <h3>App</h3>
+        <p className="soft">How BOB looks around your boards.</p>
+        <Row name="App" value={chosen.theme} options={chosen.themes} onPick={(id) => change("theme", id)} />
+      </section>
+      <section>
+        <h3>New boards</h3>
+        <p className="soft">The ground a new board starts with. Your boards stay as they are, and each has a button to change it.</p>
+        <Row name="New boards" value={chosen.board} options={chosen.boards} onPick={(id) => change("board", id)} />
+      </section>
+      <section>
         <h3>Language</h3>
         <p className="soft">The language Claude writes in. BOB's own screens stay in English.</p>
         <Row name="The language Claude writes in" value={chosen.language} options={chosen.languages} onPick={(id) => change("language", id)} />

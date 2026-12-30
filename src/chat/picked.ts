@@ -1,5 +1,5 @@
 // Which changes of a proposal the learner has ticked, and what goes along with one that is not. No React and no canvas here.
-import type { Change, Proposal } from "../api/types.ts";
+import type { Change, ChatMessage, Proposal } from "../api/types.ts";
 import type { Offered, Step } from "../pieces/propose.ts";
 import { lineOf, linesIn, type Line } from "./changes.ts";
 import { needsWords } from "./words.ts";
@@ -12,11 +12,13 @@ export function picked(edits: readonly Change[], off: ReadonlySet<number>): { ed
   /** The new pieces that do not come, by the ids that the other changes know them by. No id is given twice. */
   const out = new Map(edits.flatMap((edit, at) => (edit.do === "add" && off.has(at) ? [[edit.id, at] as const] : [])));
   const needs = new Map<number, number>();
+  /** The pieces that stay what they are: a comment on what one was to become goes along. */
+  const same = new Set(edits.flatMap((edit, at) => (edit.do === "swap" && off.has(at) ? [edit.of] : [])));
   const left = edits.flatMap((edit, at) => {
     // One that is out by itself hangs on the piece as well: alone it could not be put back.
     const missing = thingsOf(edit).find((id) => out.has(id));
     if (missing !== undefined) needs.set(at, out.get(missing)!);
-    if (missing !== undefined || off.has(at)) return [];
+    if (missing !== undefined || off.has(at) || (edit.do === "comment" && same.has(edit.of))) return [];
     const isAlone = edit.do === "add" && edit.near !== null && out.has(edit.near);
     return [{ ...edit, ...(isAlone && { near: null }), at }];
   });
@@ -94,4 +96,21 @@ export function offered<P extends Plan>({ edits, dropped }: Proposal, stage: num
   rows.sort((one, other) => one.places[0]! - other.places[0]!);
   const lines = edits.flatMap((edit, place) => (edit.do === "write" && stage !== null && isTicked(place) ? [lineOf(edit.text)] : []));
   return { left, rows, steps: part.steps.length, lines, all: whole.steps.length + own.length, gone, dropped: dropped + written.length - own.length };
+}
+
+/** Whether a proposal has marks on the board. A line for the document has none, and a comment comes with its piece. */
+export const isForBoard = ({ edits }: Proposal): boolean => edits.some(({ do: does }) => does !== "write" && does !== "comment");
+
+type Offering = Pick<ChatMessage, "id" | "stage"> & { proposal: Proposal };
+type Planning = ((some: Proposal) => Plan) | null;
+/** Whether anything of a proposal can be done as the drawing is now. `plan` is null while there is no canvas: then nobody knows. */
+export const fits = ({ stage, proposal }: Omit<Offering, "id">, plan: Planning): boolean =>
+  !plan || plan(proposal).steps.length + (stage === null ? 0 : linesIn(proposal.edits).length) > 0;
+
+/** What the learner can press on the card of an open proposal, beside "Discard", or that alone where nothing of it fits the drawing. */
+export type CardButton = "Apply" | "Show these changes" | "Discard";
+/** `shown` is the message whose marks are on the board. */
+export function buttonOf(message: Offering, shown: string | null, plan: Planning): CardButton {
+  if (isForBoard(message.proposal) && message.id !== shown) return "Show these changes";
+  return fits(message, plan) ? "Apply" : "Discard";
 }

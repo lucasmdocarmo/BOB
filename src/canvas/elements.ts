@@ -4,8 +4,9 @@ import { GROUPS, entry, iconOf, technologyOf } from "../catalogue/catalogue.ts";
 import { gapFor } from "../pieces/aim.ts";
 import { leadsNowhere, toFacing } from "../pieces/attach.ts";
 import { boxOf, roleOf, stamp, type Box, type El, type End, type Point, type Shown, type Skeleton } from "../pieces/bob.ts";
+import { withoutComments } from "../pieces/comment.ts";
 import { GROUP, around, groupSkeletons } from "../pieces/group.ts";
-import { inkOver } from "../pieces/ink.ts";
+import { inksOn } from "../pieces/ink.ts";
 import { lane } from "../pieces/lanes.ts";
 import { LOOKS, groupColours, lookOf, type Look } from "../pieces/look.ts";
 import { PIECE, pieceSkeletons, type Measure } from "../pieces/piece.ts";
@@ -69,7 +70,7 @@ export const measure: Measure = (text, fontSize, fontFamily = PIECE.family) => {
 export function reachOf(what: New, shown: Shown): Reach {
   if ("piece" in what) {
     const part = entry(what.piece) ?? { id: what.piece, name: "", kind: "", generic: null };
-    const { width, height, half } = sizedAs(looksFor(part, what.label ?? part.name, shown), measure);
+    const { width, height, half } = sizedAs({ ...looksFor(part, what.label ?? part.name, shown), ...(what.details && { details: what.details }) }, measure);
     return { side: width / 2, above: half, below: height - half };
   }
   const { width, height } = "group" in what ? GROUP : shapeSize(what.shape);
@@ -91,18 +92,18 @@ export function described(what: New, x: number, y: number, { look, shown, pen }:
   return shapeSkeletons({ owner, shape: what.shape, x: x - width / 2, y: y - height / 2, ink, pen, shown });
 }
 
-/** A new group of this type. In the colours of an outer one: where it lies in another, the rules give it those of its depth. */
-function newGroup(id: string, box: Omit<Box, "id">, look: Look, shown: Shown): Skeleton[] {
+/** A new group of this type, by the name of the type or a `label` of its own. In the colours of an outer one: where it lies in another, the rules give it those of its depth. */
+export function newGroup(id: string, box: Omit<Box, "id">, look: Look, shown: Shown, label?: string): Skeleton[] {
   const type = GROUPS.find((group) => group.id === id);
-  return type ? groupSkeletons({ owner: stamp(), group: type.id, label: type.name, ...box, ...groupColours(look, 0), tagText: LOOKS[look].tagText, shown }) : [];
+  return type ? groupSkeletons({ owner: stamp(), group: type.id, label: label ?? type.name, ...box, ...groupColours(look, 0), tagText: LOOKS[look].tagText, shown }) : [];
 }
 
 /**
  * A new group around those of these that have a place of their own: pieces, groups, and what is drawn by hand. An arrow goes
- * by what it is attached to, and words by what they are written in.
+ * by what it is attached to, words by what they are written in, and a comment of BOB's by its piece.
  */
 export function wrapped(ids: ReadonlySet<string>, elements: Elements, type: string, look: Look, shown: Shown): Skeleton[] {
-  const things = elements.filter((e) => {
+  const things = withoutComments(elements).filter((e) => {
     if (e.isDeleted || !ids.has(e.id) || e.type === "arrow" || (e.type === "text" && e.containerId)) return false;
     return !isOwn(e) || roleOf(e) === "body" || roleOf(e) === "group";
   });
@@ -299,13 +300,10 @@ function change(elements: Map<string, Element>, id: string, to: object): void {
   if (old) elements.set(id, newElementWith(old, to as never));
 }
 
-/** The elements in the inks that can be read on this look, and nothing else changed: for when the rules cannot do it. */
-export function inInk(elements: Elements, look: Look): Elements {
-  const ink = inkOver(elements, look);
-  return elements.map((e) => {
-    const strokeColor = ink(e);
-    return strokeColor === e.strokeColor ? e : newElementWith(e, { strokeColor });
-  });
+/** The elements in the inks that can be read on this look, and the families in its colours, and nothing else changed: for when the rules cannot do it. */
+export function inInk(all: Elements, look: Look): Elements {
+  const inks = inksOn(all, look);
+  return all.map((e) => (inks.has(e.id) ? newElementWith(e, inks.get(e.id) as never) : e));
 }
 
 /** Puts the elements in this order. One whose place is another than in `before` loses its index, and Excalidraw gives it a new one. */
